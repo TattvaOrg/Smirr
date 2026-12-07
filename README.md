@@ -1,4 +1,4 @@
-<h1 align="center">Smirr</h1>
+<h1 align="center">Dew</h1>
 
 <p align="center">
   A macOS Tahoe–style <b>menu bar + Dock</b> for <b>Niri</b>, built on <a href="https://quickshell.org">Quickshell</a>,<br>
@@ -73,13 +73,13 @@
 ### One-liner (Niri)
 
 ```bash
-git clone https://github.com/TattvaOrg/Smirr.git && cd Smirr && bash install.sh
+git clone https://github.com/TattvaOrg/dew.git && cd dew && bash install.sh
 ```
 
 ### Try without installing
 
 ```bash
-git clone https://github.com/TattvaOrg/Smirr.git /tmp/Smirr && qs -p /tmp/Smirr/MacShell
+git clone https://github.com/TattvaOrg/dew.git /tmp/dew && qs -p /tmp/dew/MacShell
 ```
 
 ---
@@ -95,7 +95,7 @@ bash uninstall.sh
 Or as a one-liner:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/TattvaOrg/Smirr/main/uninstall.sh | bash
+curl -fsSL https://raw.githubusercontent.com/TattvaOrg/dew/main/uninstall.sh | bash
 ```
 
 Use `--keep-config` to preserve your saved settings (`~/.config/macshell`, `~/.config/macbar`, `~/.config/macdock`, `~/.config/macwidgets`) or `--yes` to skip confirmation.
