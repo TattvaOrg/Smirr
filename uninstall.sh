@@ -33,7 +33,7 @@ QS_DIR="$CFG_HOME/quickshell"
 NIRI_DIR="$CFG_HOME/niri"
 
 if [ "$YES" != 1 ] && [ -t 0 ]; then
-    printf "Uninstall MacShell / Smirr and MacLock from %s? [y/N] " "$HOME"
+    printf "Uninstall Dew (MacShell) and MacLock from %s? [y/N] " "$HOME"
     read -r ans
     case "${ans:-n}" in
         [yY]|[yY][eE][sS]) ;;
@@ -68,4 +68,4 @@ else
     echo "==> Keeping saved settings (--keep-config)"
 fi
 
-echo "Done. Smirr / MacShell has been uninstalled."
+echo "Done. Dew has been uninstalled."
