@@ -156,10 +156,13 @@ Scope {
 
     // ── world clock: UTC offsets come from the system tz database (DST-correct), refreshed hourly ──
     property var tzOff: ({})
+    property bool _tzPending: false
     readonly property int localOff: -new Date(nowMs).getTimezoneOffset()
     function refreshTz() {
         var z = cities.map(function (c) { return c.tz; });
-        if (z.length === 0 || tzProc.running) return;
+        if (z.length === 0) return;
+        if (tzProc.running) { _tzPending = true; return; }
+        _tzPending = false;
         tzProc.command = ["sh", "-c", "for z in \"$@\"; do printf '%s %s\\n' \"$z\" \"$(TZ=$z date +%z)\"; done", "sh"].concat(z);
         tzProc.running = true;
     }
@@ -174,9 +177,11 @@ Scope {
                     o[p[0]] = sg * (parseInt(s.substr(1, 2), 10) * 60 + parseInt(s.substr(3, 2), 10));
                 }
                 root.tzOff = o;
+                if (root._tzPending) root.refreshTz();
             }
         }
     }
+    Component.onCompleted: refreshTz()
     Timer { interval: 3600000; repeat: true; running: true; onTriggered: root.refreshTz() }
     function cityDate(tz) {
         var off = tzOff[tz]; if (off === undefined) off = localOff;

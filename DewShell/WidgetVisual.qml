@@ -89,6 +89,7 @@ Item {
                 mode: (v.wmode === "analog" || v.wmode === "digital") ? v.wmode : "digital"
                 size: wsize
                 customCities: host.clockCities
+                tzOffsets: host.clockTzOff
                 onConfigureRequested: host.openClockConfig()
                 fam: host.fontFamily
                 boldFam: host.boldFontFamily
