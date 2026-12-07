@@ -1217,7 +1217,7 @@ Scope {
         signal shaderError()
 
         Rectangle {
-            visible: !g.liquid
+            visible: !g.liquid && g.blur > 0
             anchors.fill: parent
             radius: g.cornerR
             color: g.dark ? Qt.rgba(0.12, 0.12, 0.13, 0.30 + g.tint * 0.9) : Qt.rgba(1, 1, 1, 0.30 + g.tint * 0.7)
@@ -1276,7 +1276,7 @@ Scope {
                     id: bblurFx
                     source: bsrc
                     width: (g.width + 2 * (lg.p + lg.m)) * lg.ds; height: (g.height + 2 * (lg.p + lg.m)) * lg.ds
-                    blurEnabled: true
+                    blurEnabled: g.blur > 0
                     blurMax: 64
                     blur: Math.min(1.0, lg.bn)
                     autoPaddingEnabled: false
@@ -1310,6 +1310,7 @@ Scope {
                 }
                 ShaderEffect {
                     id: fx
+                    visible: g.blur > 0
                     x: -lg.p; y: -lg.p
                     width: g.width + 2 * lg.p
                     height: g.height + 2 * lg.p
@@ -1410,7 +1411,7 @@ Scope {
             id: pgFx
             source: pgSrc
             width: pgSrc.sourceRect.width; height: pgSrc.sourceRect.height
-            blurEnabled: true
+            blurEnabled: pgc.blur > 0
             blurMax: 64
             blur: Math.min(1.0, (pgc.blur * pgc.blurMul) * 1.4 / 64.0)
             autoPaddingEnabled: false
@@ -1486,7 +1487,8 @@ Scope {
         }
         Loader {
             anchors.fill: parent
-            active: gg.gx.liquid && gg.gx.blur > 0 && gg.gx.src !== null && gg.visible
+            active: gg.gx.liquid && gg.gx.src !== null && gg.visible
+            visible: gg.gx.blur > 0
             sourceComponent: Item {
                 ShaderEffect {
                     x: -gg.pad; y: -gg.pad
@@ -5839,7 +5841,7 @@ Scope {
                 // Settings → Menu Bar → "Liquid Glass bar". Sits under every bar item.
                 LGlass {
                     id: barGlassStrip
-                    visible: root.barGlass && root.liquidActive && root.glassBlur > 0
+                    visible: root.barGlass && root.liquidActive
                     x: 0; y: 0
                     width: ui.width
                     height: root.barH

@@ -761,15 +761,6 @@ Scope {
         readonly property int preferredHeight: Math.round(880 * root.uiS)
         // the UI scale changed while the window is open: Hyprland keeps the old floating size (and its blur / shadow region), so
         // tell it the new size again
-        function applySidebarBlurProp() {
-            if (root.hub && root.hub.comp && !root.hub.comp.isHyprland) return;
-            var sel = 'window = "title:^(' + prefsWindow.title + ')$"';
-            Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "no_blur", value = "' + (root.glassBlur <= 0 ? "1" : "0") + '", ' + sel + ' })');
-        }
-        Connections {
-            target: root
-            function onGlassBlurChanged() { if (prefsWindow.visible) prefsWindow.applySidebarBlurProp(); }
-        }
         // ── resize that only applies when you let go ──
         // The edge handles no longer start the compositor's live resize: they remember where the drag began, and when the button is
         // released the window is resized once, to the size the drag ended at (left / top edges also move the window so the opposite
@@ -825,7 +816,6 @@ Scope {
                 // shadow and the blur behind the sidebar) matches the window's own corner radius
                 Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "border_size", value = "0", ' + sel + ' })');
                 Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "rounding", value = "' + Math.round(frame.radius * root.uiS) + '", ' + sel + ' })');
-                prefsWindow.applySidebarBlurProp();
                 // Hyprland can remember an older floating size; reapply the compact size after mapping.
                 if (prefsWindow.floatTries >= 2) {
                     Hyprland.dispatch('hl.dsp.window.resize({ x = ' + prefsWindow.preferredWidth + ', y = ' + prefsWindow.preferredHeight + ', "exact", ' + sel + ' })');
@@ -5656,7 +5646,8 @@ Scope {
                     Loader {
                         id: glassLayer
                         anchors.fill: parent
-                        active: root.liquidActive && root.glassBlur > 0          // runs on the shared shader until dockglass.frag is built, then swaps
+                        active: root.liquidActive          // keep bsrc alive so hideSource continues hiding glassBackdrop
+                        visible: root.glassBlur > 0
                         sourceComponent: Item {
                             id: dg
                             // wallpaper's dominant colour: the edge light leans toward it (slides to the new colour when the wallpaper changes)
@@ -5695,7 +5686,7 @@ Scope {
                                 id: bblurFx
                                 source: bsrc
                                 width: bsrc.sourceRect.width * dg.ds; height: bsrc.sourceRect.height * dg.ds
-                                blurEnabled: true
+                                blurEnabled: dg.eb > 0
                                 blurMax: 64
                                 blur: Math.min(1.0, dg.bn)
                                 autoPaddingEnabled: false
