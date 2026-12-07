@@ -957,11 +957,11 @@ Scope {
 
             // opaque page area: from the sidebar's right edge to the window edge (rounded on the right only)
             Rectangle {
-                x: sidebar.x + sidebar.width; y: 1
+                x: sidebar.floating ? (sidebar.x + sidebar.width + 6) : (sidebar.x + sidebar.width); y: 1
                 width: parent.width - x - 1; height: parent.height - 2
                 radius: 11
                 color: pal.contentSolid
-                Rectangle { anchors.left: parent.left; width: 12; height: parent.height; color: parent.color }
+                Rectangle { visible: !sidebar.floating; anchors.left: parent.left; width: 12; height: parent.height; color: parent.color }
             }
 
             // Native Wayland resize handles for this frameless window.
@@ -989,16 +989,16 @@ Scope {
             Rectangle {
                 id: sidebar
                 z: 4
-                // the sidebar is the normal flat one, attached to the window edge (set floating to true for the inset glass card)
-                readonly property bool floating: false
+                // floating inset glass card (macOS Sequoia / Tahoe System Settings style)
+                readonly property bool floating: true
                 x: sidebar.floating ? 8 : 1; y: sidebar.floating ? 8 : 1
                 width: sidebar.floating ? 224 : 232
                 height: parent.height - (sidebar.floating ? 16 : 2)
                 radius: sidebar.floating ? 18 : 11
-                // frosted: a translucent pane over Hyprland's blur of what's behind the window (no Liquid Glass shader)
-                color: sidebar.floating ? (pal.dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.35)) : "transparent"
+                // frosted: a translucent pane over compositor blur (reacts to glassBlur & Transparent mode)
+                color: sidebar.floating ? pal.sidebarGlass : "transparent"
                 border.width: sidebar.floating ? 1 : 0
-                border.color: pal.dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.08)
+                border.color: pal.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.10)
                 // translucent fill, drawn as ONE layer so the rounded body and the square right edge don't add up to a darker band:
                 // both shapes are opaque inside the layer, and the layer carries the translucency
                 Item {
@@ -2265,14 +2265,16 @@ Scope {
         Component {
             id: paneAppearance
             Column {
+                id: appCol
                 spacing: 10
+                property bool showAdvanced: false
 
                 SCard {
                     t: pal
                     SRow {
                         t: pal
                         title: I18n.tr("Appearance")
-                        subtitle: I18n.tr("Light, Dark, or Auto for everything: Dock, Menu Bar, menus, Spotlight, Settings and About. The Control Center tile and the Dark Mode menu item use this same setting.")
+                        subtitle: I18n.tr("Light, Dark, or Auto for everything: Dock, Menu Bar, menus, Spotlight, Settings and About.")
                         Row {
                             spacing: 14
                             SThemeTile {
@@ -2292,13 +2294,122 @@ Scope {
                             }
                         }
                     }
+
+                    // Liquid Glass live preview + Clear <-> Tinted slider + Advanced settings button
+                    Item {
+                        width: parent.width
+                        height: 176
+                        Rectangle { x: 14; width: parent.width - 14; height: 1; color: pal.sep }
+
+                        Column {
+                            x: 14; y: 14
+                            width: parent.width - 284
+                            height: parent.height - 28
+                            Text {
+                                text: I18n.tr("Liquid Glass")
+                                color: pal.text
+                                font.family: root.fontForWeight(Font.Normal, pal.fam)
+                                font.pixelSize: 13
+                            }
+                            Item { width: 1; height: 92 }
+                            Rectangle {
+                                width: advTxt.implicitWidth + 24; height: 28; radius: 14
+                                color: advMa.pressed ? Qt.darker(pal.accent, 1.15) : pal.accent
+                                Text {
+                                    id: advTxt
+                                    anchors.centerIn: parent
+                                    text: appCol.showAdvanced ? I18n.tr("Hide advanced") : I18n.tr("Advanced settings")
+                                    color: "white"
+                                    font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.weight: Font.DemiBold
+                                    font.pixelSize: 12
+                                }
+                                MouseArea {
+                                    id: advMa; anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: appCol.showAdvanced = !appCol.showAdvanced
+                                }
+                            }
+                        }
+
+                        Column {
+                            anchors.right: parent.right; anchors.rightMargin: 14
+                            y: 14
+                            width: 248
+                            spacing: 8
+
+                            // Preview card
+                            Rectangle {
+                                width: parent.width; height: 116; radius: 12
+                                clip: true
+                                gradient: Gradient {
+                                    orientation: Gradient.Horizontal
+                                    GradientStop { position: 0.0; color: "#1A1E3A" }
+                                    GradientStop { position: 0.38; color: "#C84B2A" }
+                                    GradientStop { position: 0.72; color: "#7B2CBF" }
+                                    GradientStop { position: 1.0; color: "#2D1E5F" }
+                                }
+                                // Soft wave highlight
+                                Rectangle {
+                                    x: -20; y: 36; width: 220; height: 120; radius: 60; rotation: -18
+                                    gradient: Gradient {
+                                        GradientStop { position: 0.0; color: Qt.rgba(1, 0.65, 0.25, 0.45) }
+                                        GradientStop { position: 1.0; color: "transparent" }
+                                    }
+                                }
+                                Row {
+                                    x: 10; y: 12
+                                    spacing: 8
+                                    // Share pill
+                                    Rectangle {
+                                        width: 30; height: 30; radius: 15
+                                        color: pal.dark ? Qt.rgba(0.12, 0.12, 0.14, 0.25 + root.glassOpacity * 0.65)
+                                                        : Qt.rgba(1, 1, 1, 0.28 + root.glassOpacity * 0.62)
+                                        border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.35)
+                                        Text { anchors.centerIn: parent; text: "↑"; color: "white"; font.pixelSize: 13; font.bold: true }
+                                    }
+                                    // Tabs pill
+                                    Rectangle {
+                                        width: 30; height: 30; radius: 15
+                                        color: pal.dark ? Qt.rgba(0.12, 0.12, 0.14, 0.25 + root.glassOpacity * 0.65)
+                                                        : Qt.rgba(1, 1, 1, 0.28 + root.glassOpacity * 0.62)
+                                        border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.35)
+                                        Text { anchors.centerIn: parent; text: "⧉"; color: "white"; font.pixelSize: 13 }
+                                    }
+                                    // Search pill
+                                    Rectangle {
+                                        width: 152; height: 30; radius: 15
+                                        color: pal.dark ? Qt.rgba(0.12, 0.12, 0.14, 0.25 + root.glassOpacity * 0.65)
+                                                        : Qt.rgba(1, 1, 1, 0.28 + root.glassOpacity * 0.62)
+                                        border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.35)
+                                        Text {
+                                            x: 12; anchors.verticalCenter: parent.verticalCenter
+                                            text: "⌕  " + I18n.tr("Search")
+                                            color: Qt.rgba(1, 1, 1, 0.90)
+                                            font.family: root.fam; font.pixelSize: 12
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Clear <-> Tinted slider
+                            SSlider {
+                                t: pal
+                                width: parent.width
+                                from: 0.05; to: 0.90; stepSize: 0.01
+                                value: root.glassOpacity
+                                leftLabel: I18n.tr("Clear"); rightLabel: I18n.tr("Tinted")
+                                resetValue: 0.42
+                                onMoved: v => root.setLook("glassOpacity", Math.round(v * 100) / 100)
+                            }
+                        }
+                    }
                 }
 
+                SLabel { t: pal; header: true; text: I18n.tr("Theme") }
                 SCard {
                     t: pal
                     SRow {
                         t: pal
-                        title: I18n.tr("Accent color")
+                        title: I18n.tr("Color")
                         subtitle: I18n.tr("Highlights in the Dock menu and this window")
                         Row {
                             spacing: 6
@@ -2336,6 +2447,7 @@ Scope {
 
                 SCard {
                     t: pal
+                    visible: appCol.showAdvanced
                     SRow {
                         t: pal
                         title: I18n.tr("Dock style")
@@ -2356,6 +2468,7 @@ Scope {
 
                 SCard {
                     t: pal
+                    visible: appCol.showAdvanced
                     SRow {
                         t: pal
                         title: I18n.tr("Blur")
@@ -2387,6 +2500,7 @@ Scope {
 
                 SCard {
                     t: pal
+                    visible: appCol.showAdvanced
                     SRow {
                         t: pal
                         title: I18n.tr("Transparent")
