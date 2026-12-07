@@ -1607,11 +1607,18 @@ Scope {
                         title: I18n.tr("Menu Bar size")
                         subtitle: I18n.tr("Scales the bar, its widgets, the menus and the Control Center; the left and right groups stay tucked into the screen corners")
                         SSlider {
+                            id: barSizeSlider
+                            property real pend: 28
                             t: pal; from: 18; to: 48; stepSize: 1
-                            value: root.bar ? root.bar.barHeight : 28
+                            value: pressed ? pend : (root.bar ? root.bar.barHeight : 28)
                             leftLabel: I18n.tr("Compact"); rightLabel: I18n.tr("Large")
                             resetValue: 28
-                            onMoved: v => { if (root.bar) root.bar.barHeight = Math.round(v); }
+                            onMoved: v => {
+                                var r = Math.round(v);
+                                if (pressed) pend = r;
+                                else if (root.bar) root.bar.barHeight = r;
+                            }
+                            onReleased: { if (root.bar) root.bar.barHeight = Math.round(pend); }
                         }
                     }
                 }
@@ -2893,12 +2900,19 @@ Scope {
                         title: I18n.tr("Widget size")
                         subtitle: I18n.tr("Makes every desktop widget smaller or larger (") + Math.round((wgPane.wdg ? wgPane.wdg.widgetScale : 1) * 100) + "%)"
                         SSlider {
+                            id: widgetSizeSlider
+                            property real pend: 1.0
                             t: pal
                             from: 0.6; to: 1.5; stepSize: 0.05
-                            value: wgPane.wdg ? wgPane.wdg.widgetScale : 1
+                            value: pressed ? pend : (wgPane.wdg ? wgPane.wdg.widgetScale : 1)
                             leftLabel: I18n.tr("Small"); rightLabel: I18n.tr("Large")
                             resetValue: 1.0
-                            onMoved: v => { if (wgPane.wdg) wgPane.wdg.widgetScale = Math.round(v * 100) / 100; }
+                            onMoved: v => {
+                                var r = Math.round(v * 100) / 100;
+                                if (pressed) pend = r;
+                                else if (wgPane.wdg) wgPane.wdg.widgetScale = r;
+                            }
+                            onReleased: { if (wgPane.wdg) wgPane.wdg.widgetScale = Math.round(pend * 100) / 100; }
                         }
                     }
                 }
@@ -2910,20 +2924,19 @@ Scope {
                     t: pal
                     Repeater {
                         model: [
-                            { type: "weather",  name: I18n.tr("Weather"),  hint: I18n.tr("Current conditions, hourly and daily forecast"), styles: [["liquid", I18n.tr("Liquid Glass")], ["normal", I18n.tr("Normal")]] },
-                            { type: "calendar", name: I18n.tr("Calendar"), hint: I18n.tr("Today's date and the month"), styles: [["liquid", I18n.tr("Liquid Glass")], ["normal", I18n.tr("Normal")]] },
-                            { type: "clock",    name: I18n.tr("Clock"),    hint: I18n.tr("Analog clock face"), styles: [["liquid", I18n.tr("Liquid Glass")], ["light", I18n.tr("Light")], ["dark", I18n.tr("Dark")]] },
-                            { type: "player",   name: I18n.tr("Player"),   hint: I18n.tr("Now Playing with controls and lyrics"), styles: [["liquid", I18n.tr("Liquid Glass")], ["light", I18n.tr("Light")], ["dark", I18n.tr("Dark")]] },
-                            { type: "sysmon",   name: I18n.tr("System Monitor"), hint: I18n.tr("Live CPU, RAM, Disk, and Network stats"), styles: [["liquid", I18n.tr("Liquid Glass")], ["normal", I18n.tr("Normal")]], sizes: [["small", I18n.tr("Small")], ["medium", I18n.tr("Medium")], ["wide3", I18n.tr("3\u00d71 Row")], ["tall3", I18n.tr("1\u00d73 Col")], ["large", I18n.tr("2\u00d72 Square")]] },
-                            { type: "image",    name: I18n.tr("Image"),    hint: I18n.tr("Your own picture (you choose the file)"), styles: [["normal", I18n.tr("Photo")]] }
+                            { type: "weather",  name: I18n.tr("Weather"),  hint: I18n.tr("Current conditions, hourly and daily forecast"), styles: [["liquid", I18n.tr("Liquid Glass")], ["normal", I18n.tr("Normal")]], defaultSize: "medium" },
+                            { type: "calendar", name: I18n.tr("Calendar"), hint: I18n.tr("Today's date and the month"), styles: [["liquid", I18n.tr("Liquid Glass")], ["normal", I18n.tr("Normal")]], defaultSize: "small" },
+                            { type: "clock",    name: I18n.tr("Clock"),    hint: I18n.tr("Digital, Analog, and World Clock"), styles: [["liquid", I18n.tr("Liquid Glass")], ["light", I18n.tr("Light")], ["dark", I18n.tr("Dark")]], modes: [["digital", I18n.tr("Digital")], ["analog", I18n.tr("Analog")]], defaultSize: "small" },
+                            { type: "player",   name: I18n.tr("Player"),   hint: I18n.tr("Now Playing with controls and lyrics"), styles: [["liquid", I18n.tr("Liquid Glass")], ["light", I18n.tr("Light")], ["dark", I18n.tr("Dark")]], defaultSize: "medium" },
+                            { type: "sysmon",   name: I18n.tr("System Monitor"), hint: I18n.tr("Live CPU, RAM, Disk, and Network stats"), styles: [["liquid", I18n.tr("Liquid Glass")], ["normal", I18n.tr("Normal")]], modes: [["digital", I18n.tr("Digital")], ["analog", I18n.tr("Analog")]], defaultSize: "small" },
+                            { type: "image",    name: I18n.tr("Image"),    hint: I18n.tr("Your own picture (you choose the file)"), styles: [["normal", I18n.tr("Photo")]], defaultSize: "small" }
                         ]
                         delegate: Item {
                             id: addRow
                             required property var modelData
                             required property int index
                             property int styleIdx: 0
-                            property int sizeIdx: 1
-                            readonly property var sizeList: addRow.modelData.sizes || [["small", I18n.tr("Small")], ["medium", I18n.tr("Medium")], ["large", I18n.tr("Large")]]
+                            property int modeIdx: 0
                             readonly property int onDesktop: (wgPane.wdg && wgPane.wdg.rev >= 0) ? wgPane.wdg.count(modelData.type) : 0
                             width: parent ? parent.width : 0
                             height: 12 + head.height + 10 + ctl.height + 14
@@ -2974,19 +2987,21 @@ Scope {
                                 }
                                 SSegmented {
                                     t: pal
-                                    model: addRow.sizeList.map(function (s) { return s[1]; })
-                                    segWidth: addRow.sizeList.length > 3 ? 66 : 64
-                                    current: Math.min(addRow.sizeIdx, addRow.sizeList.length - 1)
-                                    onPicked: i => addRow.sizeIdx = i
+                                    visible: !!addRow.modelData.modes
+                                    model: addRow.modelData.modes ? addRow.modelData.modes.map(function (m) { return m[1]; }) : []
+                                    segWidth: 74
+                                    current: addRow.modeIdx
+                                    onPicked: i => addRow.modeIdx = i
                                 }
                                 SButton {
                                     t: pal
                                     text: "+ " + I18n.tr("Add")
                                     onClicked: {
                                         if (!wgPane.wdg) return;
-                                        var sz = addRow.sizeList[Math.min(addRow.sizeIdx, addRow.sizeList.length - 1)][0];
+                                        var sz = addRow.modelData.defaultSize || "small";
+                                        var md = addRow.modelData.modes ? addRow.modelData.modes[addRow.modeIdx][0] : "";
                                         if (addRow.modelData.type === "image") wgPane.wdg.pickImage("", sz);
-                                        else wgPane.wdg.addWidget(addRow.modelData.type, addRow.modelData.styles[addRow.styleIdx][0], sz);
+                                        else wgPane.wdg.addWidget(addRow.modelData.type, addRow.modelData.styles[addRow.styleIdx][0], sz, "", md);
                                     }
                                 }
                             }
@@ -3021,10 +3036,11 @@ Scope {
                             required property string wid
                             required property string wtype
                             required property string wstyle
-                            required property string wsize
+                            required property string wmode
                             t: pal
                             title: (wgPane.wdg ? (wgPane.wdg.typeNames[wtype] || wtype) : wtype)
-                            subtitle: (wgPane.wdg ? (wgPane.wdg.sizeNames[wsize] || wsize) : wsize) + "  \u00B7  " + (wgPane.wdg ? (wgPane.wdg.styleNames[wstyle] || wstyle) : wstyle)
+                            subtitle: (wgPane.wdg ? (wgPane.wdg.styleNames[wstyle] || wstyle) : wstyle)
+                                      + ((wtype === "clock" || wtype === "sysmon") ? ("  \u00B7  " + (wmode === "analog" ? I18n.tr("Analog") : I18n.tr("Digital"))) : "")
                             SButton { t: pal; text: I18n.tr("Remove"); onClicked: { if (wgPane.wdg) wgPane.wdg.removeWidget(placedRow.wid); } }
                         }
                     }

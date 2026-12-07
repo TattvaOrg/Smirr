@@ -10,6 +10,7 @@ Item {
     id: w
 
     property string style: "light"       // "light" | "dark" | "liquid"
+    property string mode: "digital"      // "digital" | "analog"
     property string size: "small"
     property real scaleF: 1.0
     property string fam: "Open Runde"
@@ -45,6 +46,7 @@ Item {
     readonly property bool isSmall: size === "small"
     readonly property bool isMedium: size === "medium"
     readonly property bool isLarge: size === "large"
+    readonly property bool isAnalog: mode === "analog"
 
     // content scale: follows the real size of the widget, so it still fits if the host stretches it
     readonly property real u: Math.min(width, height) / 158
@@ -328,7 +330,7 @@ Item {
         lineW: 0.8
     }
 
-    // ── dial ticks ──
+    // ── dial ticks (Digital mode) ──
     // 60 ticks, one every 6 degrees starting at 12 o'clock. Each sits where its ray from the centre meets a rounded rectangle
     // inset from the widget's edge, and points at the centre (that is how the macOS face looks, also in the corners).
     readonly property real tickLen: 5.6 * u
@@ -354,7 +356,7 @@ Item {
     }
 
     Repeater {
-        model: 60
+        model: !w.isAnalog ? 60 : 0
 
         delegate: Rectangle {
             required property int index
@@ -381,6 +383,7 @@ Item {
     // City label (Cupertino is "CUP" on the Mac): small, bold, grey, a fifth of the way down.
     Text {
         id: cityLabel
+        visible: !w.isAnalog
 
         anchors.horizontalCenter: parent.horizontalCenter
         y: 0.20 * w.height - height / 2
@@ -405,6 +408,7 @@ Item {
     // like the Mac Clock widget. 12-hour, no leading zero; longer times like 12:45 shrink to stay inside the ticks.
     Text {
         id: clockText
+        visible: !w.isAnalog
 
         readonly property real xs: 0.94       // horizontal squeeze
         readonly property real ys: 1.14       // vertical stretch
@@ -441,5 +445,200 @@ Item {
 
         fontSizeMode: Text.Fit
         minimumPixelSize: 10
+    }
+
+    // ── Analog & World Clock mode (matches the macOS World Clock widget) ──
+    function tzParts(tz) {
+        try {
+            var parts = new Intl.DateTimeFormat("en-GB", {
+                timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+            }).formatToParts(w.now);
+            var h = 0, m = 0, s = 0;
+            for (var i = 0; i < parts.length; i++) {
+                if (parts[i].type === "hour") h = parseInt(parts[i].value, 10) % 24;
+                else if (parts[i].type === "minute") m = parseInt(parts[i].value, 10);
+                else if (parts[i].type === "second") s = parseInt(parts[i].value, 10);
+            }
+            return { h: h, m: m, s: s, str: ("0" + h).slice(-2) + ":" + ("0" + m).slice(-2) };
+        } catch (e) {
+            var lh = w.now.getHours(), lm = w.now.getMinutes(), ls = w.now.getSeconds();
+            return { h: lh, m: lm, s: ls, str: ("0" + lh).slice(-2) + ":" + ("0" + lm).slice(-2) };
+        }
+    }
+
+    readonly property var worldCities: [
+        { name: "Cupertino", tz: "America/Los_Angeles" },
+        { name: "Tokyo",     tz: "Asia/Tokyo" },
+        { name: "Sydney",    tz: "Australia/Sydney" },
+        { name: "Paris",     tz: "Europe/Paris" }
+    ]
+
+    component AnalogDial: Item {
+        id: ad
+        property int hours: 10
+        property int minutes: 10
+        property real seconds: 30
+        property string cityName: ""
+        property string timeStr: ""
+        property real dialSize: 64 * w.scaleF
+
+        Column {
+            anchors.centerIn: parent
+            spacing: 4 * w.scaleF
+
+            Canvas {
+                id: dialCanvas
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: ad.dialSize; height: ad.dialSize
+                antialiasing: true
+                property int hh: ad.hours
+                property int mm: ad.minutes
+                property real ss: ad.seconds
+                property bool isDk: w.dark
+                onHhChanged: requestPaint()
+                onMmChanged: requestPaint()
+                onSsChanged: requestPaint()
+                onIsDkChanged: requestPaint()
+                onWidthChanged: requestPaint()
+                onPaint: {
+                    var ctx = getContext("2d");
+                    ctx.reset();
+                    var cx = width / 2, cy = height / 2;
+                    var r = Math.min(cx, cy) - 1;
+                    if (r <= 4) return;
+
+                    // Dial face
+                    ctx.fillStyle = isDk ? "rgba(255, 255, 255, 0.16)" : "rgba(0, 0, 0, 0.08)";
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+                    ctx.fill();
+
+                    ctx.strokeStyle = isDk ? "rgba(255, 255, 255, 0.22)" : "rgba(0, 0, 0, 0.14)";
+                    ctx.lineWidth = Math.max(1, r * 0.025);
+                    ctx.stroke();
+
+                    // Hour numerals 1..12
+                    ctx.fillStyle = isDk ? "rgba(255, 255, 255, 0.92)" : "rgba(12, 13, 15, 0.86)";
+                    ctx.textAlign = "center";
+                    ctx.textBaseline = "middle";
+                    var fpx = Math.max(6, Math.round(r * 0.23));
+                    ctx.font = "600 " + fpx + "px \"" + w.fam + "\"";
+                    var nr = r * 0.75;
+                    for (var n = 1; n <= 12; n++) {
+                        var ang = (n * 30 - 90) * Math.PI / 180;
+                        ctx.fillText(String(n), cx + Math.cos(ang) * nr, cy + Math.sin(ang) * nr);
+                    }
+
+                    // Hour hand
+                    var ha = ((hh % 12) + mm / 60) * 30 * Math.PI / 180 - Math.PI / 2;
+                    ctx.strokeStyle = isDk ? "#FFFFFF" : "#0C0D0F";
+                    ctx.lineCap = "round";
+                    ctx.lineWidth = Math.max(1.8, r * 0.085);
+                    ctx.beginPath();
+                    ctx.moveTo(cx, cy);
+                    ctx.lineTo(cx + Math.cos(ha) * (r * 0.48), cy + Math.sin(ha) * (r * 0.48));
+                    ctx.stroke();
+
+                    // Minute hand
+                    var ma = (mm + ss / 60) * 6 * Math.PI / 180 - Math.PI / 2;
+                    ctx.lineWidth = Math.max(1.4, r * 0.06);
+                    ctx.beginPath();
+                    ctx.moveTo(cx, cy);
+                    ctx.lineTo(cx + Math.cos(ma) * (r * 0.70), cy + Math.sin(ma) * (r * 0.70));
+                    ctx.stroke();
+
+                    // Second hand (orange)
+                    var sa = ss * 6 * Math.PI / 180 - Math.PI / 2;
+                    ctx.strokeStyle = "#FF9500";
+                    ctx.lineWidth = Math.max(1, r * 0.032);
+                    ctx.beginPath();
+                    ctx.moveTo(cx - Math.cos(sa) * (r * 0.14), cy - Math.sin(sa) * (r * 0.14));
+                    ctx.lineTo(cx + Math.cos(sa) * (r * 0.76), cy + Math.sin(sa) * (r * 0.76));
+                    ctx.stroke();
+
+                    // Center pin
+                    ctx.fillStyle = "#FF9500";
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, Math.max(1.5, r * 0.055), 0, 2 * Math.PI);
+                    ctx.fill();
+                }
+            }
+
+            Text {
+                visible: ad.cityName !== ""
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: ad.cityName
+                color: w.dark ? "#FFFFFF" : "#0C0D0F"
+                font.family: w.fam; font.weight: Font.DemiBold
+                font.pixelSize: Math.round(12.5 * w.scaleF)
+            }
+            Text {
+                visible: ad.timeStr !== ""
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: ad.timeStr
+                color: w.dark ? Qt.rgba(1, 1, 1, 0.72) : Qt.rgba(0, 0, 0, 0.60)
+                font.family: w.fam
+                font.pixelSize: Math.round(11.5 * w.scaleF)
+            }
+        }
+    }
+
+    // Small Analog (1x1): Current local clock
+    AnalogDial {
+        anchors.fill: parent
+        visible: w.isAnalog && w.isSmall
+        dialSize: 118 * w.scaleF
+        hours: w.now.getHours()
+        minutes: w.now.getMinutes()
+        seconds: w.secs
+        cityName: ""
+        timeStr: ("0" + w.now.getHours()).slice(-2) + ":" + ("0" + w.now.getMinutes()).slice(-2)
+    }
+
+    // Medium Analog (2x1): World Clock row (4 cities, matching the macOS World Clock widget)
+    Row {
+        anchors.fill: parent
+        anchors.leftMargin: 10 * w.scaleF
+        anchors.rightMargin: 10 * w.scaleF
+        visible: w.isAnalog && w.isMedium
+        Repeater {
+            model: w.worldCities
+            delegate: AnalogDial {
+                required property var modelData
+                readonly property var tp: w.tzParts(modelData.tz)
+                width: parent.width / 4
+                height: parent.height
+                dialSize: 66 * w.scaleF
+                hours: tp.h
+                minutes: tp.m
+                seconds: w.secs
+                cityName: modelData.name
+                timeStr: tp.str
+            }
+        }
+    }
+
+    // Large Analog (2x2): World Clock 2x2 grid
+    Grid {
+        anchors.fill: parent
+        anchors.margins: 10 * w.scaleF
+        columns: 2
+        rows: 2
+        visible: w.isAnalog && w.isLarge
+        Repeater {
+            model: w.worldCities
+            delegate: AnalogDial {
+                required property var modelData
+                readonly property var tp: w.tzParts(modelData.tz)
+                width: parent.width / 2
+                height: parent.height / 2
+                dialSize: 104 * w.scaleF
+                hours: tp.h
+                minutes: tp.m
+                seconds: w.secs
+                cityName: modelData.name
+                timeStr: tp.str
+            }
+        }
     }
 }

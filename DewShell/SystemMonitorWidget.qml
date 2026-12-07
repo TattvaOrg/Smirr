@@ -11,6 +11,7 @@ Item {
 
     // ── look ──
     property string style: "liquid"
+    property string mode: "digital"      // "digital" | "analog"
     property string size: "small"
     property real scaleF: 1.0
     property string fam: "Open Runde"
@@ -299,11 +300,90 @@ Item {
         }
     }
 
+    // ───────────────────────── digital cell helper ─────────────────────────
+    component DigitalCell: Item {
+        id: dc
+        property string header: ""
+        property string bigValue: ""
+        property string subLabel: ""
+        property color valueColor: w.fg
+        Column {
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left; anchors.leftMargin: 16 * w.scaleF
+            anchors.right: parent.right; anchors.rightMargin: 12 * w.scaleF
+            spacing: 2 * w.scaleF
+            Text {
+                text: dc.header
+                color: w.fgSub
+                font.family: w.fam; font.weight: Font.DemiBold
+                font.pixelSize: Math.round(10.5 * w.scaleF)
+                font.letterSpacing: 0.6 * w.scaleF
+            }
+            Text {
+                text: dc.bigValue
+                color: dc.valueColor
+                font.family: w.fam; font.weight: Font.DemiBold
+                font.pixelSize: Math.round(34 * w.scaleF)
+            }
+            Text {
+                visible: dc.subLabel !== ""
+                text: dc.subLabel
+                color: w.fgSub
+                font.family: w.fam
+                font.pixelSize: Math.round(11.5 * w.scaleF)
+                elide: Text.ElideRight
+                width: parent.width
+            }
+        }
+    }
+
+    readonly property bool isAnalog: mode === "analog"
+
     // ───────────────────────── layouts ─────────────────────────
-    // 1. Small (1x1): CPU ring center + RAM usage at bottom-left
+    // 1. Small (1x1): Digital (image style) or Analog (ring gauge)
     Item {
         anchors.fill: parent
-        visible: w.isSmall
+        visible: w.isSmall && !w.isAnalog
+
+        Text {
+            x: 16 * w.scaleF; y: 15 * w.scaleF
+            text: "SYSTEM"
+            color: w.fgSub
+            font.family: w.fam; font.weight: Font.DemiBold
+            font.pixelSize: Math.round(10.5 * w.scaleF)
+            font.letterSpacing: 0.6 * w.scaleF
+        }
+        Column {
+            x: 16 * w.scaleF
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.verticalCenterOffset: 2 * w.scaleF
+            spacing: 1 * w.scaleF
+            Text {
+                text: w.cpuPct + "%"
+                color: w.fg
+                font.family: w.fam; font.weight: Font.DemiBold
+                font.pixelSize: Math.round(38 * w.scaleF)
+            }
+            Text {
+                text: "CPU Load"
+                color: w.fgSub
+                font.family: w.fam
+                font.pixelSize: Math.round(12 * w.scaleF)
+            }
+        }
+        Text {
+            x: 16 * w.scaleF
+            anchors.bottom: parent.bottom; anchors.bottomMargin: 15 * w.scaleF
+            text: "RAM " + w.ramPct + "%"
+            color: w.accent
+            font.family: w.fam; font.weight: Font.DemiBold
+            font.pixelSize: Math.round(12 * w.scaleF)
+        }
+    }
+
+    Item {
+        anchors.fill: parent
+        visible: w.isSmall && w.isAnalog
 
         Text {
             x: 16 * w.scaleF; y: 13 * w.scaleF
@@ -394,10 +474,26 @@ Item {
         }
     }
 
-    // 2. Medium (2x1): CPU | RAM
+    // 2. Medium (2x1): CPU | RAM (2 cells only)
     Row {
         anchors.fill: parent
-        visible: w.isMedium
+        visible: w.isMedium && !w.isAnalog
+        DigitalCell {
+            width: (parent.width - 1) / 2; height: parent.height
+            header: "CPU"; bigValue: w.cpuPct + "%"
+            subLabel: w.cpuTemp >= 0 ? ("CPU Load · " + w.cpuTemp + "°C") : "CPU Load"
+        }
+        Rectangle { width: 1; height: parent.height - 32 * w.scaleF; anchors.verticalCenter: parent.verticalCenter; color: w.line }
+        DigitalCell {
+            width: (parent.width - 1) / 2; height: parent.height
+            header: "RAM"; bigValue: w.ramPct + "%"
+            subLabel: w.ramUsed + " / " + w.ramTotal
+            valueColor: w.fg
+        }
+    }
+    Row {
+        anchors.fill: parent
+        visible: w.isMedium && w.isAnalog
         RingGauge {
             width: (parent.width - 1) / 2; height: parent.height
             pct: w.cpuPct; label: "CPU"
@@ -416,7 +512,28 @@ Item {
     // 3. Wide3 (3x1 Row): CPU | RAM | Disk
     Row {
         anchors.fill: parent
-        visible: w.isWide3
+        visible: w.isWide3 && !w.isAnalog
+        DigitalCell {
+            width: (parent.width - 2) / 3; height: parent.height
+            header: "CPU"; bigValue: w.cpuPct + "%"
+            subLabel: w.cpuTemp >= 0 ? ("CPU Load · " + w.cpuTemp + "°C") : "CPU Load"
+        }
+        Rectangle { width: 1; height: parent.height - 32 * w.scaleF; anchors.verticalCenter: parent.verticalCenter; color: w.line }
+        DigitalCell {
+            width: (parent.width - 2) / 3; height: parent.height
+            header: "RAM"; bigValue: w.ramPct + "%"
+            subLabel: w.ramUsed + " / " + w.ramTotal
+        }
+        Rectangle { width: 1; height: parent.height - 32 * w.scaleF; anchors.verticalCenter: parent.verticalCenter; color: w.line }
+        DigitalCell {
+            width: (parent.width - 2) / 3; height: parent.height
+            header: "DISK"; bigValue: w.diskPct + "%"
+            subLabel: w.diskUsed + " / " + w.diskTotal
+        }
+    }
+    Row {
+        anchors.fill: parent
+        visible: w.isWide3 && w.isAnalog
         RingGauge {
             width: (parent.width - 2) / 3; height: parent.height
             pct: w.cpuPct; label: "CPU"
@@ -442,7 +559,28 @@ Item {
     // 4. Tall3 (1x3 Column): CPU / RAM / Disk
     Column {
         anchors.fill: parent
-        visible: w.isTall3
+        visible: w.isTall3 && !w.isAnalog
+        DigitalCell {
+            width: parent.width; height: (parent.height - 2) / 3
+            header: "CPU"; bigValue: w.cpuPct + "%"
+            subLabel: w.cpuTemp >= 0 ? ("CPU Load · " + w.cpuTemp + "°C") : "CPU Load"
+        }
+        Rectangle { height: 1; width: parent.width - 32 * w.scaleF; anchors.horizontalCenter: parent.horizontalCenter; color: w.line }
+        DigitalCell {
+            width: parent.width; height: (parent.height - 2) / 3
+            header: "RAM"; bigValue: w.ramPct + "%"
+            subLabel: w.ramUsed + " / " + w.ramTotal
+        }
+        Rectangle { height: 1; width: parent.width - 32 * w.scaleF; anchors.horizontalCenter: parent.horizontalCenter; color: w.line }
+        DigitalCell {
+            width: parent.width; height: (parent.height - 2) / 3
+            header: "DISK"; bigValue: w.diskPct + "%"
+            subLabel: w.diskUsed + " / " + w.diskTotal
+        }
+    }
+    Column {
+        anchors.fill: parent
+        visible: w.isTall3 && w.isAnalog
         RingGauge {
             width: parent.width; height: (parent.height - 2) / 3
             pct: w.cpuPct; label: "CPU"
@@ -468,7 +606,64 @@ Item {
     // 5. Large (2x2 Square): CPU, RAM, Disk, Network & Uptime
     Item {
         anchors.fill: parent
-        visible: w.isLarge
+        visible: w.isLarge && !w.isAnalog
+
+        Rectangle { x: parent.width / 2; y: 18 * w.scaleF; width: 1; height: parent.height - 36 * w.scaleF; color: w.line }
+        Rectangle { x: 18 * w.scaleF; y: parent.height / 2; width: parent.width - 36 * w.scaleF; height: 1; color: w.line }
+
+        DigitalCell {
+            x: 0; y: 0; width: parent.width / 2; height: parent.height / 2
+            header: "CPU"; bigValue: w.cpuPct + "%"
+            subLabel: w.cpuTemp >= 0 ? ("CPU Load · " + w.cpuTemp + "°C") : "CPU Load"
+        }
+        DigitalCell {
+            x: parent.width / 2; y: 0; width: parent.width / 2; height: parent.height / 2
+            header: "RAM"; bigValue: w.ramPct + "%"
+            subLabel: w.ramUsed + " / " + w.ramTotal
+        }
+        DigitalCell {
+            x: 0; y: parent.height / 2; width: parent.width / 2; height: parent.height / 2
+            header: "DISK"; bigValue: w.diskPct + "%"
+            subLabel: w.diskUsed + " / " + w.diskTotal
+        }
+        Item {
+            x: parent.width / 2; y: parent.height / 2
+            width: parent.width / 2; height: parent.height / 2
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left; anchors.leftMargin: 16 * w.scaleF
+                anchors.right: parent.right; anchors.rightMargin: 12 * w.scaleF
+                spacing: 5 * w.scaleF
+                Text {
+                    text: "NETWORK"
+                    color: w.fgSub
+                    font.family: w.fam; font.weight: Font.DemiBold
+                    font.pixelSize: Math.round(10.5 * w.scaleF)
+                    font.letterSpacing: 0.6 * w.scaleF
+                }
+                Row {
+                    spacing: 5 * w.scaleF
+                    Text { text: "↓"; color: "#30D158"; font.family: w.fam; font.weight: Font.Bold; font.pixelSize: Math.round(13 * w.scaleF) }
+                    Text { text: w.netDown; color: w.fg; font.family: w.fam; font.weight: Font.DemiBold; font.pixelSize: Math.round(13 * w.scaleF) }
+                }
+                Row {
+                    spacing: 5 * w.scaleF
+                    Text { text: "↑"; color: w.accent; font.family: w.fam; font.weight: Font.Bold; font.pixelSize: Math.round(13 * w.scaleF) }
+                    Text { text: w.netUp; color: w.fg; font.family: w.fam; font.weight: Font.DemiBold; font.pixelSize: Math.round(13 * w.scaleF) }
+                }
+                Text {
+                    text: "Up " + w.uptimeStr
+                    color: w.fgSub
+                    font.family: w.fam
+                    font.pixelSize: Math.round(11 * w.scaleF)
+                }
+            }
+        }
+    }
+
+    Item {
+        anchors.fill: parent
+        visible: w.isLarge && w.isAnalog
 
         Rectangle { x: parent.width / 2; y: 18 * w.scaleF; width: 1; height: parent.height - 36 * w.scaleF; color: w.line }
         Rectangle { x: 18 * w.scaleF; y: parent.height / 2; width: parent.width - 36 * w.scaleF; height: 1; color: w.line }

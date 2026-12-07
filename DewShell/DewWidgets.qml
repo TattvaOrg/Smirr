@@ -175,12 +175,13 @@ Scope {
                 if (wmodel.get(k).wid === item.id) { wmodel.setProperty(k, "wx", p[0]); wmodel.setProperty(k, "wy", p[1]); break; }
         }
     }
-    function addWidget(type, style, size, src) {
+    function addWidget(type, style, size, src, mode) {
         var sz = size || "small";
         var p = firstFreeSlot(sz, "");
         if (!p) return false;
+        var md = mode || ((type === "clock" || type === "sysmon") ? "digital" : "auto");
         wmodel.append({ wid: "w" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36),
-                        wtype: type, wstyle: style, wsize: sz, wmode: "auto", wsrc: src || "", wx: p[0], wy: p[1] });
+                        wtype: type, wstyle: style, wsize: sz, wmode: md, wsrc: src || "", wx: p[0], wy: p[1] });
         recount(); scheduleSave();
         if (type === "weather") refreshSoon();
         return true;
@@ -209,7 +210,7 @@ Scope {
         scheduleSave();
     }
     function setMode(id, mode) {
-        var m = (mode === "light" || mode === "dark") ? mode : "auto";
+        var m = (mode === "light" || mode === "dark" || mode === "digital" || mode === "analog") ? mode : "auto";
         for (var i = 0; i < wmodel.count; i++)
             if (wmodel.get(i).wid === id) { wmodel.setProperty(i, "wmode", m); break; }
         scheduleSave();
@@ -343,7 +344,7 @@ Scope {
                                     ? ((w.style === "light" || w.style === "dark") ? w.style : "liquid")
                                     : (w.style === "normal" ? "normal" : "liquid"),
                                 wsize: (w.size === "medium" || w.size === "large" || w.size === "wide3" || w.size === "tall3") ? w.size : "small",
-                                wmode: (w.mode === "light" || w.mode === "dark") ? w.mode : "auto",
+                                wmode: (w.mode === "light" || w.mode === "dark" || w.mode === "digital" || w.mode === "analog") ? w.mode : ((w.type === "clock" || w.type === "sysmon") ? "digital" : "auto"),
                                 wsrc: typeof w.src === "string" ? w.src : "",
                                 wx: Number(w.x) || 0, wy: Number(w.y) || 0 });
             }
