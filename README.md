@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img width="128" height="128" alt="macshell-logo" src="https://github.com/user-attachments/assets/bc67b3fa-33a6-4326-9752-f0d271d0ed22" />
+  <img width="128" height="128" alt="Dew logo" src="MacShell/assets/macshell-logo.png" />
 </p>
 
 <h1 align="center">Showcase</h1>
