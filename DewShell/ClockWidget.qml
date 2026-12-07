@@ -101,7 +101,7 @@ Item {
     // Light face.
     Rectangle {
         anchors.fill: parent
-        visible: w.style === "light"
+        visible: w.style === "light" && w.glassBlur > 0
         radius: w.radiusPx
 
         gradient: Gradient {
@@ -114,7 +114,7 @@ Item {
     // Dark face.
     Rectangle {
         anchors.fill: parent
-        visible: w.style === "dark"
+        visible: w.style === "dark" && w.glassBlur > 0
         radius: w.radiusPx
 
         gradient: Gradient {
@@ -127,7 +127,7 @@ Item {
     // Liquid style fallback and Settings preview.
     Rectangle {
         anchors.fill: parent
-        visible: w.style === "liquid" && !w.glassOn
+        visible: w.style === "liquid" && !w.glassOn && w.glassBlur > 0
         radius: w.radiusPx
 
         gradient: Gradient {
