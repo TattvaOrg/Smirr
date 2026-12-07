@@ -88,6 +88,8 @@ Item {
                 style: wstyle
                 mode: (v.wmode === "analog" || v.wmode === "digital") ? v.wmode : "digital"
                 size: wsize
+                customCities: host.clockCities
+                onConfigureRequested: host.openClockConfig()
                 fam: host.fontFamily
                 boldFam: host.boldFontFamily
                 screenX: v.sx; screenY: v.sy
