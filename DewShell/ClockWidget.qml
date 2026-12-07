@@ -451,26 +451,39 @@ Item {
     function tzParts(tz) {
         try {
             var parts = new Intl.DateTimeFormat("en-GB", {
-                timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+                timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit",
+                year: "numeric", month: "2-digit", day: "2-digit", hour12: false
             }).formatToParts(w.now);
-            var h = 0, m = 0, s = 0;
+            var h = 0, m = 0, s = 0, yr = 0, mo = 0, dy = 0;
             for (var i = 0; i < parts.length; i++) {
                 if (parts[i].type === "hour") h = parseInt(parts[i].value, 10) % 24;
                 else if (parts[i].type === "minute") m = parseInt(parts[i].value, 10);
                 else if (parts[i].type === "second") s = parseInt(parts[i].value, 10);
+                else if (parts[i].type === "year") yr = parseInt(parts[i].value, 10);
+                else if (parts[i].type === "month") mo = parseInt(parts[i].value, 10);
+                else if (parts[i].type === "day") dy = parseInt(parts[i].value, 10);
             }
-            return { h: h, m: m, s: s, str: ("0" + h).slice(-2) + ":" + ("0" + m).slice(-2) };
+            var locKey = w.now.getFullYear() * 10000 + (w.now.getMonth() + 1) * 100 + w.now.getDate();
+            var tzKey = yr * 10000 + mo * 100 + dy;
+            var dayLbl = tzKey > locKey ? "Tomorrow" : (tzKey < locKey ? "Yesterday" : "Today");
+            var diffMin = Math.round(((Date.UTC(yr, mo - 1, dy, h, m) - Date.UTC(w.now.getFullYear(), w.now.getMonth(), w.now.getDate(), w.now.getHours(), w.now.getMinutes())) / 60000));
+            var sign = diffMin >= 0 ? "+" : "-";
+            var absM = Math.abs(diffMin), dh = Math.floor(absM / 60), dm = absM % 60;
+            var offLbl = diffMin === 0 ? "0HRS" : (dm === 0 ? (sign + dh + "HRS") : (sign + dh + ":" + ("0" + dm).slice(-2)));
+            return { h: h, m: m, s: s, isDay: h >= 6 && h < 18, dayLbl: dayLbl, offLbl: offLbl,
+                     str: ("0" + h).slice(-2) + ":" + ("0" + m).slice(-2) };
         } catch (e) {
             var lh = w.now.getHours(), lm = w.now.getMinutes(), ls = w.now.getSeconds();
-            return { h: lh, m: lm, s: ls, str: ("0" + lh).slice(-2) + ":" + ("0" + lm).slice(-2) };
+            return { h: lh, m: lm, s: ls, isDay: lh >= 6 && lh < 18, dayLbl: "Today", offLbl: "0HRS",
+                     str: ("0" + lh).slice(-2) + ":" + ("0" + lm).slice(-2) };
         }
     }
 
     readonly property var worldCities: [
-        { name: "Cupertino", tz: "America/Los_Angeles" },
-        { name: "Tokyo",     tz: "Asia/Tokyo" },
-        { name: "Sydney",    tz: "Australia/Sydney" },
-        { name: "Paris",     tz: "Europe/Paris" }
+        { name: "Cupertino", code: "CUP", tz: "America/Los_Angeles" },
+        { name: "Tokyo",     code: "TOK", tz: "Asia/Tokyo" },
+        { name: "Sydney",    code: "SYD", tz: "Australia/Sydney" },
+        { name: "Paris",     code: "PAR", tz: "Europe/Paris" }
     ]
 
     component AnalogDial: Item {
@@ -478,8 +491,12 @@ Item {
         property int hours: 10
         property int minutes: 10
         property real seconds: 30
+        property bool dayDial: true
+        property bool showTicks: false
+        property string innerCode: ""
         property string cityName: ""
-        property string timeStr: ""
+        property string subLine1: ""
+        property string subLine2: ""
         property real dialSize: 64 * w.scaleF
 
         Column {
@@ -494,11 +511,15 @@ Item {
                 property int hh: ad.hours
                 property int mm: ad.minutes
                 property real ss: ad.seconds
-                property bool isDk: w.dark
+                property bool isDay: ad.dayDial
+                property bool ticks: ad.showTicks
+                property string codeTxt: ad.innerCode
                 onHhChanged: requestPaint()
                 onMmChanged: requestPaint()
                 onSsChanged: requestPaint()
-                onIsDkChanged: requestPaint()
+                onIsDayChanged: requestPaint()
+                onTicksChanged: requestPaint()
+                onCodeTxtChanged: requestPaint()
                 onWidthChanged: requestPaint()
                 onPaint: {
                     var ctx = getContext("2d");
@@ -507,59 +528,101 @@ Item {
                     var r = Math.min(cx, cy) - 1;
                     if (r <= 4) return;
 
-                    // Dial face
-                    ctx.fillStyle = isDk ? "rgba(255, 255, 255, 0.16)" : "rgba(0, 0, 0, 0.08)";
+                    // Day (white) vs Night (charcoal) dial face matching macOS Clock widget
+                    ctx.fillStyle = isDay ? "#F7F7FA" : "#2C2C2E";
                     ctx.beginPath();
                     ctx.arc(cx, cy, r, 0, 2 * Math.PI);
                     ctx.fill();
 
-                    ctx.strokeStyle = isDk ? "rgba(255, 255, 255, 0.22)" : "rgba(0, 0, 0, 0.14)";
-                    ctx.lineWidth = Math.max(1, r * 0.025);
+                    ctx.strokeStyle = isDay ? "rgba(0, 0, 0, 0.12)" : "rgba(255, 255, 255, 0.14)";
+                    ctx.lineWidth = Math.max(1, r * 0.02);
                     ctx.stroke();
 
+                    // Optional 60 minute ticks for the large 1x1 analog dial
+                    if (ticks) {
+                        for (var i = 0; i < 60; i++) {
+                            var ta = i * 6 * Math.PI / 180 - Math.PI / 2;
+                            var isHr = (i % 5 === 0);
+                            var rOut = r * 0.94;
+                            var rIn = isHr ? r * 0.85 : r * 0.89;
+                            ctx.strokeStyle = isDay
+                                ? (isHr ? "rgba(28, 28, 30, 0.72)" : "rgba(28, 28, 30, 0.30)")
+                                : (isHr ? "rgba(255, 255, 255, 0.78)" : "rgba(255, 255, 255, 0.32)");
+                            ctx.lineWidth = Math.max(1, isHr ? r * 0.026 : r * 0.015);
+                            ctx.lineCap = "round";
+                            ctx.beginPath();
+                            ctx.moveTo(cx + Math.cos(ta) * rIn, cy + Math.sin(ta) * rIn);
+                            ctx.lineTo(cx + Math.cos(ta) * rOut, cy + Math.sin(ta) * rOut);
+                            ctx.stroke();
+                        }
+                    }
+
                     // Hour numerals 1..12
-                    ctx.fillStyle = isDk ? "rgba(255, 255, 255, 0.92)" : "rgba(12, 13, 15, 0.86)";
+                    var fgCol = isDay ? "#1C1C1E" : "#F5F5F7";
+                    ctx.fillStyle = fgCol;
                     ctx.textAlign = "center";
                     ctx.textBaseline = "middle";
-                    var fpx = Math.max(6, Math.round(r * 0.23));
+                    var fpx = Math.max(6, Math.round(r * (ticks ? 0.185 : 0.22)));
                     ctx.font = "600 " + fpx + "px \"" + w.fam + "\"";
-                    var nr = r * 0.75;
+                    var nr = r * (ticks ? 0.70 : 0.75);
                     for (var n = 1; n <= 12; n++) {
                         var ang = (n * 30 - 90) * Math.PI / 180;
                         ctx.fillText(String(n), cx + Math.cos(ang) * nr, cy + Math.sin(ang) * nr);
                     }
 
-                    // Hour hand
+                    // Inner city code (e.g. TOK, CUP, SYD, PAR)
+                    if (codeTxt !== "") {
+                        ctx.fillStyle = isDay ? "rgba(28, 28, 30, 0.48)" : "rgba(255, 255, 255, 0.48)";
+                        ctx.font = "700 " + Math.max(6, Math.round(r * 0.145)) + "px \"" + w.fam + "\"";
+                        ctx.fillText(codeTxt, cx, cy - r * 0.30);
+                    }
+
+                    // Apple-style two-part hour hand (thin stem + rounded paddle)
                     var ha = ((hh % 12) + mm / 60) * 30 * Math.PI / 180 - Math.PI / 2;
-                    ctx.strokeStyle = isDk ? "#FFFFFF" : "#0C0D0F";
+                    ctx.strokeStyle = fgCol;
                     ctx.lineCap = "round";
-                    ctx.lineWidth = Math.max(1.8, r * 0.085);
+                    ctx.lineWidth = Math.max(1.2, r * 0.032);
                     ctx.beginPath();
                     ctx.moveTo(cx, cy);
-                    ctx.lineTo(cx + Math.cos(ha) * (r * 0.48), cy + Math.sin(ha) * (r * 0.48));
+                    ctx.lineTo(cx + Math.cos(ha) * (r * 0.22), cy + Math.sin(ha) * (r * 0.22));
+                    ctx.stroke();
+                    ctx.lineWidth = Math.max(2.0, r * 0.088);
+                    ctx.beginPath();
+                    ctx.moveTo(cx + Math.cos(ha) * (r * 0.18), cy + Math.sin(ha) * (r * 0.18));
+                    ctx.lineTo(cx + Math.cos(ha) * (r * 0.52), cy + Math.sin(ha) * (r * 0.52));
                     ctx.stroke();
 
-                    // Minute hand
+                    // Apple-style two-part minute hand (thin stem + rounded paddle)
                     var ma = (mm + ss / 60) * 6 * Math.PI / 180 - Math.PI / 2;
-                    ctx.lineWidth = Math.max(1.4, r * 0.06);
+                    ctx.lineWidth = Math.max(1.2, r * 0.030);
                     ctx.beginPath();
                     ctx.moveTo(cx, cy);
-                    ctx.lineTo(cx + Math.cos(ma) * (r * 0.70), cy + Math.sin(ma) * (r * 0.70));
+                    ctx.lineTo(cx + Math.cos(ma) * (r * 0.22), cy + Math.sin(ma) * (r * 0.22));
+                    ctx.stroke();
+                    ctx.lineWidth = Math.max(1.8, r * 0.068);
+                    ctx.beginPath();
+                    ctx.moveTo(cx + Math.cos(ma) * (r * 0.18), cy + Math.sin(ma) * (r * 0.18));
+                    ctx.lineTo(cx + Math.cos(ma) * (r * (ticks ? 0.78 : 0.80)), cy + Math.sin(ma) * (r * (ticks ? 0.78 : 0.80)));
                     ctx.stroke();
 
-                    // Second hand (orange)
+                    // Second hand (orange needle with counterweight tail)
                     var sa = ss * 6 * Math.PI / 180 - Math.PI / 2;
                     ctx.strokeStyle = "#FF9500";
-                    ctx.lineWidth = Math.max(1, r * 0.032);
+                    ctx.lineCap = "round";
+                    ctx.lineWidth = Math.max(1.0, r * 0.028);
                     ctx.beginPath();
-                    ctx.moveTo(cx - Math.cos(sa) * (r * 0.14), cy - Math.sin(sa) * (r * 0.14));
-                    ctx.lineTo(cx + Math.cos(sa) * (r * 0.76), cy + Math.sin(sa) * (r * 0.76));
+                    ctx.moveTo(cx - Math.cos(sa) * (r * 0.20), cy - Math.sin(sa) * (r * 0.20));
+                    ctx.lineTo(cx + Math.cos(sa) * (r * (ticks ? 0.88 : 0.86)), cy + Math.sin(sa) * (r * (ticks ? 0.88 : 0.86)));
                     ctx.stroke();
 
-                    // Center pin
+                    // Hollow orange center pin (outer orange ring + inner dot)
                     ctx.fillStyle = "#FF9500";
                     ctx.beginPath();
-                    ctx.arc(cx, cy, Math.max(1.5, r * 0.055), 0, 2 * Math.PI);
+                    ctx.arc(cx, cy, Math.max(2.0, r * 0.068), 0, 2 * Math.PI);
+                    ctx.fill();
+                    ctx.fillStyle = isDay ? "#F7F7FA" : "#2C2C2E";
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, Math.max(1.0, r * 0.032), 0, 2 * Math.PI);
                     ctx.fill();
                 }
             }
@@ -573,12 +636,20 @@ Item {
                 font.pixelSize: Math.round(12.5 * w.scaleF)
             }
             Text {
-                visible: ad.timeStr !== ""
+                visible: ad.subLine1 !== ""
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: ad.timeStr
-                color: w.dark ? Qt.rgba(1, 1, 1, 0.72) : Qt.rgba(0, 0, 0, 0.60)
+                text: ad.subLine1
+                color: w.dark ? Qt.rgba(1, 1, 1, 0.56) : Qt.rgba(0, 0, 0, 0.50)
                 font.family: w.fam
-                font.pixelSize: Math.round(11.5 * w.scaleF)
+                font.pixelSize: Math.round(11 * w.scaleF)
+            }
+            Text {
+                visible: ad.subLine2 !== ""
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: ad.subLine2
+                color: w.dark ? Qt.rgba(1, 1, 1, 0.56) : Qt.rgba(0, 0, 0, 0.50)
+                font.family: w.fam
+                font.pixelSize: Math.round(11 * w.scaleF)
             }
         }
     }
@@ -587,12 +658,13 @@ Item {
     AnalogDial {
         anchors.fill: parent
         visible: w.isAnalog && w.isSmall
-        dialSize: 118 * w.scaleF
+        dialSize: 148 * w.scaleF
         hours: w.now.getHours()
         minutes: w.now.getMinutes()
         seconds: w.secs
-        cityName: ""
-        timeStr: ("0" + w.now.getHours()).slice(-2) + ":" + ("0" + w.now.getMinutes()).slice(-2)
+        dayDial: w.now.getHours() >= 6 && w.now.getHours() < 18
+        showTicks: true
+        innerCode: w.cityCode
     }
 
     // Medium Analog (2x1): World Clock row (4 cities, matching the macOS World Clock widget)
@@ -608,20 +680,22 @@ Item {
                 readonly property var tp: w.tzParts(modelData.tz)
                 width: parent.width / 4
                 height: parent.height
-                dialSize: 66 * w.scaleF
+                dialSize: 74 * w.scaleF
                 hours: tp.h
                 minutes: tp.m
                 seconds: w.secs
+                dayDial: tp.isDay
                 cityName: modelData.name
-                timeStr: tp.str
+                subLine1: tp.dayLbl
+                subLine2: tp.offLbl
             }
         }
     }
 
-    // Large Analog (2x2): World Clock 2x2 grid
+    // Large Analog (2x2): World Clock 2x2 grid (matching the 2x2 Apple World Clock widget)
     Grid {
         anchors.fill: parent
-        anchors.margins: 10 * w.scaleF
+        anchors.margins: 14 * w.scaleF
         columns: 2
         rows: 2
         visible: w.isAnalog && w.isLarge
@@ -632,12 +706,12 @@ Item {
                 readonly property var tp: w.tzParts(modelData.tz)
                 width: parent.width / 2
                 height: parent.height / 2
-                dialSize: 104 * w.scaleF
+                dialSize: 144 * w.scaleF
                 hours: tp.h
                 minutes: tp.m
                 seconds: w.secs
-                cityName: modelData.name
-                timeStr: tp.str
+                dayDial: tp.isDay
+                innerCode: modelData.code
             }
         }
     }

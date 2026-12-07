@@ -58,12 +58,13 @@ Scope {
 
     readonly property var styleNames: ({ liquid: "Liquid Glass", normal: "Normal", light: "Light", dark: "Dark" })
     readonly property var typeNames: ({ weather: "Weather", calendar: "Calendar", clock: "Clock", player: "Player", image: "Image", sysmon: "System Monitor" })
-    readonly property var sizeNames: ({ small: "Small", medium: "Medium", wide3: "3\u00d71 Row", tall3: "1\u00d73 Col", large: "Large" })
+    readonly property var sizeNames: ({ small: "Small", medium: "Medium", tall2: "1\u00d72 Col", wide3: "3\u00d71 Row", tall3: "1\u00d73 Col", large: "Large" })
     function dims(size) {
         var b = size === "large" ? [375, 385]
               : (size === "medium" ? [395, 185]
+              : (size === "tall2" ? [185, 385]
               : (size === "wide3" ? [605, 185]
-              : (size === "tall3" ? [185, 589] : [185, 185])));
+              : (size === "tall3" ? [185, 589] : [185, 185]))));
         return [Math.round(b[0] * widgetScale), Math.round(b[1] * widgetScale)];
     }
     // Size of the Player's contents (art, text, buttons) relative to the original design. The card itself fills the
@@ -93,6 +94,7 @@ Scope {
     function spans(size) {
         if (size === "large") return [2, 2];
         if (size === "medium") return [2, 1];
+        if (size === "tall2") return [1, 2];
         if (size === "wide3") return [3, 1];
         if (size === "tall3") return [1, 3];
         return [1, 1];
@@ -239,7 +241,7 @@ Scope {
     }
     function sizeForDrag(id, x, y, wantCols, wantRows, current, wtype) {
         var best = current, bd = Infinity;
-        var names = (wtype === "sysmon") ? ["small", "medium", "wide3", "tall3", "large"] : ["small", "medium", "large"];
+        var names = (wtype === "sysmon") ? ["small", "medium", "tall2", "wide3", "tall3", "large"] : ["small", "medium", "large"];
         for (var i = 0; i < names.length; i++) {
             var sp = spans(names[i]);
             if (names[i] !== current && !fitsAt(x, y, names[i], id)) continue;
@@ -343,7 +345,7 @@ Scope {
                                 wstyle: w.type === "image" ? "normal" : (w.type === "clock" || w.type === "player")
                                     ? ((w.style === "light" || w.style === "dark") ? w.style : "liquid")
                                     : (w.style === "normal" ? "normal" : "liquid"),
-                                wsize: (w.size === "medium" || w.size === "large" || w.size === "wide3" || w.size === "tall3") ? w.size : "small",
+                                wsize: (w.size === "medium" || w.size === "large" || w.size === "tall2" || w.size === "wide3" || w.size === "tall3") ? w.size : "small",
                                 wmode: (w.mode === "light" || w.mode === "dark" || w.mode === "digital" || w.mode === "analog") ? w.mode : ((w.type === "clock" || w.type === "sysmon") ? "digital" : "auto"),
                                 wsrc: typeof w.src === "string" ? w.src : "",
                                 wx: Number(w.x) || 0, wy: Number(w.y) || 0 });
