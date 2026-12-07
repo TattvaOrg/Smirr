@@ -274,6 +274,7 @@ Item {
             }
 
             ShaderEffect {
+                visible: w.glassBlur > 0
                 x: -gl.padPx
                 y: -gl.padPx
                 width: w.width + 2 * gl.padPx
