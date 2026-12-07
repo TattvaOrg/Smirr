@@ -207,6 +207,27 @@ Scope {
         ["Tehran", "Asia/Tehran"], ["Tokyo", "Asia/Tokyo"], ["Toronto", "America/Toronto"], ["Vancouver", "America/Vancouver"],
         ["Vienna", "Europe/Vienna"], ["Zurich", "Europe/Zurich"]
     ]
+    readonly property var cityCoords: ({
+        "Abu Dhabi": [24.45, 54.37], "Al Ain": [24.13, 55.80], "Amsterdam": [52.37, 4.90], "Athens": [37.98, 23.73],
+        "Auckland": [-36.85, 174.76], "Bangkok": [13.76, 100.50], "Barcelona": [41.39, 2.17], "Beijing": [39.90, 116.40],
+        "Berlin": [52.52, 13.40], "Buenos Aires": [-34.60, -58.38], "Cairo": [30.04, 31.24],
+        "Cape Town": [-33.92, 18.42], "Chicago": [41.88, -87.63], "Cupertino": [37.32, -122.03],
+        "Delhi": [28.61, 77.21], "Denver": [39.74, -104.99], "Doha": [25.29, 51.53], "Dubai": [25.20, 55.27],
+        "Dublin": [53.35, -6.26], "Hong Kong": [22.32, 114.17], "Honolulu": [21.31, -157.86], "Istanbul": [41.01, 28.98],
+        "Jakarta": [-6.21, 106.85], "Jeddah": [21.49, 39.19], "Karachi": [24.86, 67.00], "Kuwait City": [29.38, 47.98],
+        "Lagos": [6.52, 3.38], "Lisbon": [38.72, -9.14], "London": [51.51, -0.13], "Los Angeles": [34.05, -118.24],
+        "Madrid": [40.42, -3.70], "Manila": [14.60, 120.98], "Mexico City": [19.43, -99.13], "Moscow": [55.76, 37.62],
+        "Mumbai": [19.08, 72.88], "Nairobi": [-1.29, 36.82], "New York": [40.71, -74.01], "Paris": [48.86, 2.35],
+        "Riyadh": [24.71, 46.68], "Rome": [41.90, 12.50], "San Francisco": [37.77, -122.42], "São Paulo": [-23.55, -46.63],
+        "Seoul": [37.57, 126.98], "Singapore": [1.35, 103.82], "Stockholm": [59.33, 18.07], "Sydney": [-33.87, 151.21],
+        "Tehran": [35.69, 51.39], "Tokyo": [35.68, 139.69], "Toronto": [43.65, -79.38], "Vancouver": [49.28, -123.12],
+        "Vienna": [48.21, 16.37], "Zurich": [47.37, 8.54], "Shenzhen": [22.54, 114.06], "Anchorage": [61.22, -149.90]
+    })
+    function cityLatLon(name, tz) {
+        if (cityCoords[name]) return cityCoords[name];
+        var off = tzOff[tz]; if (off === undefined) off = localOff;
+        return [25, (off / 60) * 15];
+    }
     function addCity(name, tz) { var c = cities.slice(); c.push({ name: name, tz: tz }); cities = c; save(); refreshTz(); }
     function removeCity(i) { var c = cities.slice(); c.splice(i, 1); cities = c; save(); }
 
@@ -536,51 +557,242 @@ Scope {
         // ═════ World Clock ═════
         Component {
             id: pWorld
-            Flickable {
-                contentHeight: grid.height + 48
-                clip: true
-                Flow {
-                    id: grid
-                    x: 24; y: 24
-                    width: parent.width - 48
-                    spacing: 18
+            Item {
+                id: wcRoot
+                anchors.fill: parent
+
+                // Top: World Map with timezone grid, continents, day/night terminator, and city pins
+                Item {
+                    id: mapBox
+                    x: 0; y: 0
+                    width: parent.width
+                    height: Math.max(200, parent.height - 246)
+                    clip: true
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: pal.dark ? "#111214" : "#222428"
+                    }
+
+                    Canvas {
+                        id: worldCanvas
+                        anchors.fill: parent
+                        property real tickMs: Math.floor(root.nowMs / 60000)
+                        onTickMsChanged: requestPaint()
+                        onWidthChanged: requestPaint()
+                        onHeightChanged: requestPaint()
+                        onPaint: {
+                            var ctx = getContext("2d");
+                            ctx.reset();
+                            var W = width, H = height;
+                            if (W < 20 || H < 20) return;
+
+                            function projX(lon) { return (lon + 180) / 360 * W; }
+                            function projY(lat) { return (85 - lat) / 160 * H; }
+
+                            // 24 vertical timezone lines
+                            ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
+                            ctx.lineWidth = 1;
+                            for (var tz = -180; tz <= 180; tz += 15) {
+                                var gx = Math.round(projX(tz)) + 0.5;
+                                ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke();
+                            }
+
+                            // Simplified world continent polygons [lon, lat]
+                            var land = [
+                                // North America + Central America
+                                [[-168,65],[-160,71],[-140,70],[-125,72],[-95,74],[-82,66],[-78,62],[-65,60],[-55,52],[-66,44],[-75,35],[-81,25],[-83,30],[-90,29],[-97,26],[-96,19],[-88,21],[-84,11],[-78,8],[-82,9],[-88,14],[-95,16],[-105,20],[-112,28],[-117,32],[-124,42],[-125,49],[-136,58],[-152,60],[-165,61]],
+                                // Greenland
+                                [[-54,60],[-42,60],[-22,70],[-18,81],[-45,83],[-68,77],[-56,69]],
+                                // South America
+                                [[-78,9],[-72,12],[-62,10],[-50,2],[-35,-6],[-38,-14],[-42,-23],[-52,-33],[-63,-41],[-68,-54],[-74,-52],[-73,-40],[-71,-20],[-81,-5],[-79,2]],
+                                // UK & Ireland
+                                [[-6,50],[1,51],[1,54],[-3,58],[-6,57]],
+                                // Europe
+                                [[-9,37],[-9,43],[-2,43],[-4,48],[2,51],[8,54],[8,58],[5,61],[15,69],[28,71],[42,67],[60,68],[60,52],[46,45],[38,45],[29,41],[23,37],[16,38],[12,44],[5,43],[0,39],[-5,36]],
+                                // Africa
+                                [[-17,15],[-13,28],[-6,36],[10,37],[12,33],[32,31],[43,12],[51,12],[41,-2],[40,-11],[35,-24],[28,-33],[18,-35],[12,-17],[9,4],[2,6],[-8,4],[-15,10]],
+                                // Madagascar
+                                [[44,-25],[47,-25],[50,-15],[47,-12]],
+                                // Asia
+                                [[27,41],[36,36],[35,31],[43,13],[59,22],[56,26],[49,30],[62,25],[68,23],[77,8],[81,16],[88,22],[97,16],[100,2],[104,2],[104,10],[109,15],[108,21],[121,25],[122,31],[118,39],[126,38],[129,35],[135,44],[141,54],[162,60],[178,66],[168,70],[120,73],[95,76],[70,73],[60,68],[60,52],[46,45],[38,45]],
+                                // Japan
+                                [[130,32],[136,34],[141,38],[145,44],[140,42],[136,37],[131,34]],
+                                // Indonesia / Borneo / Sumatra
+                                [[95,5],[105,-6],[106,-3],[99,3]],
+                                [[109,-3],[117,-3],[118,5],[114,5]],
+                                // Australia
+                                [[114,-22],[122,-17],[131,-12],[136,-15],[142,-11],[146,-18],[153,-28],[150,-37],[138,-35],[129,-32],[115,-34],[113,-26]],
+                                // New Zealand
+                                [[167,-46],[173,-41],[178,-37],[174,-35],[172,-43]],
+                                // Antarctica
+                                [[-180,-72],[-120,-74],[-65,-65],[-40,-75],[20,-70],[90,-67],[160,-71],[180,-72],[180,-85],[-180,-85]]
+                            ];
+
+                            ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+                            for (var p = 0; p < land.length; p++) {
+                                var poly = land[p];
+                                ctx.beginPath();
+                                ctx.moveTo(projX(poly[0][0]), projY(poly[0][1]));
+                                for (var k = 1; k < poly.length; k++) ctx.lineTo(projX(poly[k][0]), projY(poly[k][1]));
+                                ctx.closePath();
+                                ctx.fill();
+                            }
+
+                            // Solar terminator (day/night boundary)
+                            var now = new Date(root.nowMs);
+                            var start = new Date(Date.UTC(now.getUTCFullYear(), 0, 0));
+                            var doy = Math.floor((now - start) / 86400000);
+                            var decl = -23.44 * Math.PI / 180 * Math.cos(2 * Math.PI / 365 * (doy + 10));
+                            var utcHours = now.getUTCHours() + now.getUTCMinutes() / 60 + now.getUTCSeconds() / 3600;
+                            var subSolarLon = (12 - utcHours) * 15;
+                            while (subSolarLon > 180) subSolarLon -= 360;
+                            while (subSolarLon < -180) subSolarLon += 360;
+                            if (Math.abs(decl) < 0.01) decl = 0.01;
+                            var tanD = Math.tan(decl);
+
+                            // Shade the night side
+                            ctx.beginPath();
+                            for (var lon = -180; lon <= 180; lon += 3) {
+                                var ha = (lon - subSolarLon) * Math.PI / 180;
+                                var lat = Math.atan(-Math.cos(ha) / tanD) * 180 / Math.PI;
+                                var px = projX(lon), py = projY(lat);
+                                if (lon === -180) ctx.moveTo(px, py);
+                                else ctx.lineTo(px, py);
+                            }
+                            if (decl >= 0) {
+                                ctx.lineTo(W, H); ctx.lineTo(0, H);
+                            } else {
+                                ctx.lineTo(W, 0); ctx.lineTo(0, 0);
+                            }
+                            ctx.closePath();
+                            ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+                            ctx.fill();
+
+                            // Crisp terminator line
+                            ctx.beginPath();
+                            for (var lon2 = -180; lon2 <= 180; lon2 += 3) {
+                                var ha2 = (lon2 - subSolarLon) * Math.PI / 180;
+                                var lat2 = Math.atan(-Math.cos(ha2) / tanD) * 180 / Math.PI;
+                                var px2 = projX(lon2), py2 = projY(lat2);
+                                if (lon2 === -180) ctx.moveTo(px2, py2);
+                                else ctx.lineTo(px2, py2);
+                            }
+                            ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+                            ctx.lineWidth = 1.2;
+                            ctx.stroke();
+                        }
+                    }
+
+                    // City pins on the map
                     Repeater {
                         model: root.cities
                         delegate: Item {
-                            id: cc
                             required property var modelData
-                            required property int index
+                            readonly property var ll: root.cityLatLon(modelData.name, modelData.tz)
                             readonly property var d: root.cityDate(modelData.tz)
-                            width: 160; height: 214
-                            ClockFace {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                width: 136; height: 136
-                                date: cc.d
-                                night: cc.d.getHours() < 6 || cc.d.getHours() >= 18
+                            readonly property real px: Math.max(12, Math.min(mapBox.width - 96, (ll[1] + 180) / 360 * mapBox.width))
+                            readonly property real py: Math.max(14, Math.min(mapBox.height - 34, (85 - ll[0]) / 160 * mapBox.height))
+                            x: px - 4; y: py - 4
+                            width: 100; height: 32
+                            Rectangle {
+                                x: 0; y: 0; width: 8; height: 8; radius: 4
+                                color: root.orange
+                                border.width: 1; border.color: Qt.rgba(0, 0, 0, 0.45)
                             }
                             Column {
-                                y: 148; width: parent.width
-                                spacing: 2
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: cc.modelData.name; color: pal.text; font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 15; font.weight: Font.DemiBold }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.cityDayText(cc.modelData.tz); color: pal.text2; font.family: root.fam; font.pixelSize: 11 }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.fmtHM(cc.d.getHours(), cc.d.getMinutes()) + (root.use24h ? "" : " " + root.ampm(cc.d.getHours())); color: pal.text2; font.family: root.fam; font.pixelSize: 13 }
+                                x: 11; y: -3
+                                spacing: 0
+                                Text {
+                                    text: modelData.name
+                                    color: "white"
+                                    font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.weight: Font.DemiBold
+                                    font.pixelSize: 11
+                                }
+                                Text {
+                                    text: root.fmtHM(d.getHours(), d.getMinutes()) + (root.use24h ? "" : " " + root.ampm(d.getHours()))
+                                    color: Qt.rgba(1, 1, 1, 0.72)
+                                    font.family: root.fam
+                                    font.pixelSize: 10
+                                }
                             }
-                            // remove (hover)
-                            Rectangle {
-                                x: 6; y: 2; width: 22; height: 22; radius: 11
-                                color: "#FF453A"
-                                opacity: cma.containsMouse ? 1 : 0
-                                Behavior on opacity { NumberAnimation { duration: 160 } }
-                                Text { anchors.centerIn: parent; anchors.verticalCenterOffset: -1; text: "−"; color: "white"; font.family: Fonts.forWeight(Font.Bold, root.fam); font.pixelSize: 16; font.bold: true }
-                                MouseArea { anchors.fill: parent; enabled: parent.opacity > 0.5; onClicked: root.removeCity(cc.index) }
-                            }
-                            MouseArea { id: cma; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
                         }
                     }
                 }
+
+                // Bottom: Horizontal card strip of configured World Clocks
+                Flickable {
+                    id: cardsFlick
+                    x: 16; y: mapBox.height + 14
+                    width: parent.width - 32
+                    height: 218
+                    contentWidth: Math.max(width, cardsRow.width)
+                    contentHeight: height
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    Row {
+                        id: cardsRow
+                        x: cardsFlick.width > width ? (cardsFlick.width - width) / 2 : 0
+                        height: parent.height
+                        spacing: 12
+                        Repeater {
+                            model: root.cities
+                            delegate: Rectangle {
+                                id: cc
+                                required property var modelData
+                                required property int index
+                                readonly property var d: root.cityDate(modelData.tz)
+                                width: 146; height: 212
+                                radius: 12
+                                color: pal.card
+                                border.width: 1; border.color: pal.sep
+
+                                ClockFace {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    y: 14
+                                    width: 114; height: 114
+                                    date: cc.d
+                                    night: cc.d.getHours() < 6 || cc.d.getHours() >= 18
+                                }
+                                Column {
+                                    y: 138; x: 8; width: parent.width - 16
+                                    spacing: 3
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+                                        text: cc.modelData.name + ", " + root.fmtHM(cc.d.getHours(), cc.d.getMinutes()) + (root.use24h ? "" : " " + root.ampm(cc.d.getHours()))
+                                        color: pal.text
+                                        font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.weight: Font.DemiBold
+                                        font.pixelSize: 12
+                                    }
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: root.cityDayText(cc.modelData.tz)
+                                        color: pal.text2
+                                        font.family: root.fam
+                                        font.pixelSize: 11
+                                    }
+                                }
+                                // remove (hover)
+                                Rectangle {
+                                    x: 8; y: 8; width: 20; height: 20; radius: 10
+                                    color: pal.dark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0, 0, 0, 0.16)
+                                    opacity: cma.containsMouse ? 1 : 0
+                                    Behavior on opacity { NumberAnimation { duration: 160 } }
+                                    Text { anchors.centerIn: parent; text: "×"; color: pal.text; font.family: Fonts.forWeight(Font.Bold, root.fam); font.pixelSize: 11; font.bold: true }
+                                    MouseArea { anchors.fill: parent; enabled: parent.opacity > 0.5; cursorShape: Qt.PointingHandCursor; onClicked: root.removeCity(cc.index) }
+                                }
+                                MouseArea { id: cma; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
+                            }
+                        }
+                    }
+                }
+
                 Text {
                     visible: root.cities.length === 0
                     anchors.centerIn: parent
+                    anchors.verticalCenterOffset: 80
                     text: I18n.tr("No World Clocks"); color: pal.text3; font.family: root.fam; font.pixelSize: 22
                 }
             }
