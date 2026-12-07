@@ -11,6 +11,7 @@
   <a href="#niri-configuration">Niri config</a> ·
   <a href="#requirements">Requirements</a>
 </p>
+</div>
 
 ---
 
