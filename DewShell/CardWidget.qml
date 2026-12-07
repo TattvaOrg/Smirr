@@ -172,7 +172,7 @@ Item {
                 source: bsrc
                 width: backdrop.width * gl.ds
                 height: backdrop.height * gl.ds
-                blurEnabled: true
+                blurEnabled: w.glassBlur > 0
                 blurMax: 64
                 blur: gl.bn
                 autoPaddingEnabled: false

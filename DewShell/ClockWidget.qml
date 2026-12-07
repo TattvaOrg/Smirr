@@ -356,7 +356,7 @@ Item {
     }
 
     Repeater {
-        model: !w.isAnalog ? 60 : 0
+        model: (!w.isAnalog && w.isSmall) ? 60 : 0
 
         delegate: Rectangle {
             required property int index
@@ -383,7 +383,7 @@ Item {
     // City label (Cupertino is "CUP" on the Mac): small, bold, grey, a fifth of the way down.
     Text {
         id: cityLabel
-        visible: !w.isAnalog
+        visible: !w.isAnalog && w.isSmall
 
         anchors.horizontalCenter: parent.horizontalCenter
         y: 0.20 * w.height - height / 2
@@ -408,7 +408,7 @@ Item {
     // like the Mac Clock widget. 12-hour, no leading zero; longer times like 12:45 shrink to stay inside the ticks.
     Text {
         id: clockText
-        visible: !w.isAnalog
+        visible: !w.isAnalog && w.isSmall
 
         readonly property real xs: 0.94       // horizontal squeeze
         readonly property real ys: 1.14       // vertical stretch
@@ -445,6 +445,100 @@ Item {
 
         fontSizeMode: Text.Fit
         minimumPixelSize: 10
+    }
+
+    // ── Digital World Clock (2x1 and 2x2): 4 cities instead of stretching one clock ──
+    component DigitalWorldCell: Item {
+        id: dwc
+        property string cityName: ""
+        property string timeStr: ""
+        property string dayLbl: ""
+        property string offLbl: ""
+        property bool compact: true
+        Column {
+            anchors.centerIn: parent
+            spacing: (dwc.compact ? 3 : 5) * w.scaleF
+            width: parent.width - 12 * w.scaleF
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: dwc.cityName
+                color: w.dark ? Qt.rgba(1, 1, 1, 0.72) : Qt.rgba(0, 0, 0, 0.62)
+                font.family: w.fam; font.weight: Font.DemiBold
+                font.pixelSize: Math.round((dwc.compact ? 11.5 : 13.5) * w.scaleF)
+                elide: Text.ElideRight
+                maximumLineCount: 1
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: dwc.timeStr
+                color: w.dark ? "#FFFFFF" : "#0C0D0F"
+                font.family: w.boldFam; font.weight: Font.DemiBold
+                font.pixelSize: Math.round((dwc.compact ? 23 : 36) * w.scaleF)
+                font.features: { "tnum": 1, "ss01": 0 }
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: dwc.dayLbl + " · " + dwc.offLbl
+                color: w.dark ? Qt.rgba(1, 1, 1, 0.50) : Qt.rgba(0, 0, 0, 0.45)
+                font.family: w.fam
+                font.pixelSize: Math.round((dwc.compact ? 9.5 : 11) * w.scaleF)
+                elide: Text.ElideRight
+            }
+        }
+    }
+
+    Row {
+        anchors.fill: parent
+        anchors.leftMargin: 8 * w.scaleF
+        anchors.rightMargin: 8 * w.scaleF
+        visible: !w.isAnalog && w.isMedium
+        Repeater {
+            model: w.worldCities
+            delegate: Item {
+                required property var modelData
+                required property int index
+                readonly property var tp: w.tzParts(modelData.tz)
+                width: parent.width / 4; height: parent.height
+                Rectangle {
+                    visible: index > 0
+                    x: 0; y: 24 * w.scaleF; width: 1; height: parent.height - 48 * w.scaleF
+                    color: w.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.09)
+                }
+                DigitalWorldCell {
+                    anchors.fill: parent
+                    compact: true
+                    cityName: modelData.name
+                    timeStr: tp.str
+                    dayLbl: tp.dayLbl
+                    offLbl: tp.offLbl
+                }
+            }
+        }
+    }
+
+    Item {
+        anchors.fill: parent
+        visible: !w.isAnalog && w.isLarge
+        Rectangle { x: parent.width / 2; y: 18 * w.scaleF; width: 1; height: parent.height - 36 * w.scaleF; color: w.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.09) }
+        Rectangle { x: 18 * w.scaleF; y: parent.height / 2; width: parent.width - 36 * w.scaleF; height: 1; color: w.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.09) }
+        Grid {
+            anchors.fill: parent
+            anchors.margins: 8 * w.scaleF
+            columns: 2; rows: 2
+            Repeater {
+                model: w.worldCities
+                delegate: DigitalWorldCell {
+                    required property var modelData
+                    readonly property var tp: w.tzParts(modelData.tz)
+                    width: parent.width / 2; height: parent.height / 2
+                    compact: false
+                    cityName: modelData.name
+                    timeStr: tp.str
+                    dayLbl: tp.dayLbl
+                    offLbl: tp.offLbl
+                }
+            }
+        }
     }
 
     // ── Analog & World Clock mode (matches the macOS World Clock widget) ──

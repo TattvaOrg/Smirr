@@ -57,7 +57,10 @@ Scope {
     property int rev: 0                    // bumped on every change to the list, so Settings bindings can re-evaluate count()
 
     readonly property var styleNames: ({ liquid: "Liquid Glass", normal: "Normal", light: "Light", dark: "Dark" })
-    readonly property var typeNames: ({ weather: "Weather", calendar: "Calendar", clock: "Clock", player: "Player", image: "Image", sysmon: "System Monitor" })
+    readonly property var typeNames: ({
+        weather: "Weather", calendar: "Calendar", clock: "Clock", player: "Player", image: "Image", sysmon: "System Monitor",
+        batteries: "Batteries", notes: "Notes", reminders: "Reminders", pomodoro: "Focus Timer", toggles: "Quick Toggles"
+    })
     readonly property var sizeNames: ({ small: "Small", medium: "Medium", tall2: "1\u00d72 Col", wide3: "3\u00d71 Row", tall3: "1\u00d73 Col", large: "Large" })
     function dims(size) {
         var b = size === "large" ? [375, 385]
@@ -340,7 +343,8 @@ Scope {
             wmodel.clear();
             for (var i = 0; i < o.widgets.length; i++) {
                 var w = o.widgets[i];
-                if (!w || (w.type !== "weather" && w.type !== "calendar" && w.type !== "clock" && w.type !== "player" && w.type !== "image" && w.type !== "sysmon")) continue;
+                if (!w || (w.type !== "weather" && w.type !== "calendar" && w.type !== "clock" && w.type !== "player" && w.type !== "image" && w.type !== "sysmon"
+                           && w.type !== "batteries" && w.type !== "notes" && w.type !== "reminders" && w.type !== "pomodoro" && w.type !== "toggles")) continue;
                 wmodel.append({ wid: String(w.id || ("w" + i)), wtype: w.type,
                                 wstyle: w.type === "image" ? "normal" : (w.type === "clock" || w.type === "player")
                                     ? ((w.style === "light" || w.style === "dark") ? w.style : "liquid")
@@ -472,18 +476,20 @@ Scope {
         running: root.player !== null && root.player.isPlaying && root.count("player") > 0
         onTriggered: { try { root.player.positionChanged(); } catch (err) { } }
     }
-    // screen rectangles of the Player widgets: they stay clickable while the rest of the layer is click-through
+    // screen rectangles of interactive widgets (Player, Reminders, Notes, Focus Timer, Quick Toggles): they stay clickable while the rest is click-through
     readonly property var playerRects: {
         var r = rev, out = [];
         for (var i = 0; i < wmodel.count; i++) {
             var m = wmodel.get(i);
-            if (m.wtype !== "player") continue;
+            if (m.wtype !== "player" && m.wtype !== "reminders" && m.wtype !== "notes" && m.wtype !== "pomodoro" && m.wtype !== "toggles") continue;
             var d = dims(m.wsize);
             out.push([m.wx, m.wy, d[0], d[1]]);
         }
         return out;
     }
     function pr(i, k) { var r = playerRects[i]; return r ? r[k] : 0; }
+    ExtraWidgets { id: extras; host: root }
+    readonly property var extrasHost: extras
 
     // ───────────── lyrics (LRCLIB synced first; Genius plain-text fallback) ─────────────
     property bool lyricsWanted: false
@@ -814,10 +820,11 @@ Scope {
             WlrLayershell.layer: WlrLayer.Bottom
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-            // click-through unless editing; only the Player widgets (up to 4) take clicks, for their buttons
+            // click-through unless editing; interactive widgets (up to 8) take clicks for their controls
             mask: Region {
                 item: root.editing ? ui : null
-                regions: [ Region { item: hit0 }, Region { item: hit1 }, Region { item: hit2 }, Region { item: hit3 } ]
+                regions: [ Region { item: hit0 }, Region { item: hit1 }, Region { item: hit2 }, Region { item: hit3 },
+                           Region { item: hit4 }, Region { item: hit5 }, Region { item: hit6 }, Region { item: hit7 } ]
             }
 
             Item {
@@ -828,6 +835,10 @@ Scope {
                 Item { id: hit1; x: root.pr(1, 0); y: root.pr(1, 1); width: root.pr(1, 2); height: root.pr(1, 3) }
                 Item { id: hit2; x: root.pr(2, 0); y: root.pr(2, 1); width: root.pr(2, 2); height: root.pr(2, 3) }
                 Item { id: hit3; x: root.pr(3, 0); y: root.pr(3, 1); width: root.pr(3, 2); height: root.pr(3, 3) }
+                Item { id: hit4; x: root.pr(4, 0); y: root.pr(4, 1); width: root.pr(4, 2); height: root.pr(4, 3) }
+                Item { id: hit5; x: root.pr(5, 0); y: root.pr(5, 1); width: root.pr(5, 2); height: root.pr(5, 3) }
+                Item { id: hit6; x: root.pr(6, 0); y: root.pr(6, 1); width: root.pr(6, 2); height: root.pr(6, 3) }
+                Item { id: hit7; x: root.pr(7, 0); y: root.pr(7, 1); width: root.pr(7, 2); height: root.pr(7, 3) }
 
                 Rectangle {   // slight dim while editing
                     anchors.fill: parent
