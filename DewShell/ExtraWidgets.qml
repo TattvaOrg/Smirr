@@ -892,7 +892,7 @@ Item {
                     Text {
                         text: root.pomoSessions + (root.pomoSessions === 1 ? " session today" : " sessions today")
                         color: ctx ? ctx.fg2 : "gray"
-                        font.family: root.fam; font.pixelSize: 11.5
+                        font.family: root.fam; font.pixelSize: 12
                     }
                     Row {
                         spacing: 8
@@ -910,13 +910,13 @@ Item {
                         Rectangle {
                             width: 54; height: 26; radius: 13
                             color: ctx && ctx.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.08)
-                            Text { anchors.centerIn: parent; text: I18n.tr("Reset"); color: ctx ? ctx.fg : "white"; font.family: root.fam; font.pixelSize: 11.5 }
+                            Text { anchors.centerIn: parent; text: I18n.tr("Reset"); color: ctx ? ctx.fg : "white"; font.family: root.fam; font.pixelSize: 12 }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.pomoReset() }
                         }
                         Rectangle {
                             width: 54; height: 26; radius: 13
                             color: ctx && ctx.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.08)
-                            Text { anchors.centerIn: parent; text: root.pomoIsBreak ? "25m" : "5m"; color: ctx ? ctx.fg : "white"; font.family: root.fam; font.pixelSize: 11.5 }
+                            Text { anchors.centerIn: parent; text: root.pomoIsBreak ? "25m" : "5m"; color: ctx ? ctx.fg : "white"; font.family: root.fam; font.pixelSize: 12 }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.pomoSwitch() }
                         }
                     }
@@ -985,7 +985,7 @@ Item {
                                 text: tg.modelData.label
                                 color: ctx ? ctx.fg : "white"
                                 font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.weight: Font.DemiBold
-                                font.pixelSize: 10.5
+                                font.pixelSize: 11
                             }
                             Text {
                                 visible: large
