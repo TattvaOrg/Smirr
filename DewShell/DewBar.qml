@@ -5670,7 +5670,8 @@ Scope {
                                 property alias cap: sv
                                 x: wx; y: wy; width: ww; height: wh; z: wz
                                 // a window that left (closed, other workspace) leaves the backdrop at once (its kept frame must not linger)
-                                visible: !gone
+                                // Also hide live window captures when only the top bar strip is visible so opening windows never darkens the bar
+                                visible: !gone && (ui.anyVisible || levelOsd.visible || spotWin.openish || swWin.visible || wpWin.visible)
                                 // staggered start: when many windows appear in the same instant (a workspace switch, a batch of apps) their captures
                                 // begin 25 ms apart instead of all together (a burst of first-frame requests is what the compositor chokes on)
                                 property bool startOk: false
@@ -5688,7 +5689,7 @@ Scope {
                                     id: sv
                                     anchors.fill: parent
                                     placeholder: root.darkMode ? "#1e1e20" : "#f2f2f7"
-                                    glassOn: ui.anyVisible || root.barGlass || levelOsd.visible || spotWin.openish || swWin.visible || wpWin.visible
+                                    glassOn: ui.anyVisible || levelOsd.visible || spotWin.openish || swWin.visible || wpWin.visible
                                     want: gw.tl
                                     // While a screen recording / screen share runs the window captures sit out (root.captureQuiet). `hush` follows it
                                     // with a random 0.6 s spread, so dozens of captures never start or stop in the same instant (that burst, with a
