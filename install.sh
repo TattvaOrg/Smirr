@@ -1842,17 +1842,23 @@ lua_block() { # lua_block <with-rules 0|1>
 
 add_autostart() {
     [ "$SKIP_AUTOSTART" = 1 ] && return 0
-    if [ -n "${NIRI_SOCKET:-}" ] || [ "${XDG_CURRENT_DESKTOP:-}" = "niri" ]; then
-        step "Niri autostart"
-        local niri_dir="${XDG_CONFIG_HOME:-$HOME/.config}/niri"
-        mkdir -p "$niri_dir"
-        if [ -f "$SRC_DIR/niri-dew/dew.kdl" ]; then
-            cp -f "$SRC_DIR/niri-dew/dew.kdl" "$niri_dir/dew.kdl"
-            ok "Niri config snippet -> $niri_dir/dew.kdl"
-            if [ -f "$niri_dir/config.kdl" ] && ! grep -qF 'dew.kdl' "$niri_dir/config.kdl"; then
-                say "    Add  include \"dew.kdl\"  to $niri_dir/config.kdl to enable autostart and keybinds."
+    if [ -n "${NIRI_SOCKET:-}" ] || [ "${XDG_CURRENT_DESKTOP:-}" = "niri" ] || [ "${XDG_CURRENT_DESKTOP:-}" = "lniri" ] || [ -d "${XDG_CONFIG_HOME:-$HOME/.config}/lniri" ]; then
+        step "Niri / lniri autostart"
+        local cfg_root="${XDG_CONFIG_HOME:-$HOME/.config}"
+        local niri_dir
+        for niri_dir in "$cfg_root/niri" "$cfg_root/lniri"; do
+            if [ -d "$niri_dir" ] || [ "$niri_dir" = "$cfg_root/niri" ]; then
+                mkdir -p "$niri_dir"
+                if [ -f "$SRC_DIR/niri-dew/dew.kdl" ]; then
+                    cp -f "$SRC_DIR/niri-dew/dew.kdl" "$niri_dir/dew.kdl"
+                    ok "Niri config snippet -> $niri_dir/dew.kdl"
+                    if [ -f "$niri_dir/config.kdl" ] && ! grep -qF 'dew.kdl' "$niri_dir/config.kdl"; then
+                        printf '\ninclude "dew.kdl"\n' >> "$niri_dir/config.kdl"
+                        ok "Added include \"dew.kdl\" to $niri_dir/config.kdl"
+                    fi
+                fi
             fi
-        fi
+        done
         return 0
     fi
     step "Hyprland autostart"

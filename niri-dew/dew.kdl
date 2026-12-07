@@ -5,9 +5,27 @@
 spawn-at-startup "awww-daemon"
 spawn-at-startup "sh" "-c" "~/.local/bin/dew-start"
 
-// Float DewShell's own utility windows
+// Float DewShell's Settings & Clock windows with macOS-like floating dimensions (lniri / Niri)
 window-rule {
-    match app-id=r#"^org\.quickshell$"# title=r#"^(dew Settings|About This Linux|Clock|App Store)$"#
+    match app-id=r#"^org\.quickshell$"# title=r#"^(dew Settings)$"#
+    open-floating true
+    window-floating {
+        width 860
+        height 680
+    }
+}
+
+window-rule {
+    match app-id=r#"^org\.quickshell$"# title=r#"^(Clock)$"#
+    open-floating true
+    window-floating {
+        width 900
+        height 600
+    }
+}
+
+window-rule {
+    match app-id=r#"^org\.quickshell$"# title=r#"^(About This Linux|App Store)$"#
     open-floating true
 }
 
