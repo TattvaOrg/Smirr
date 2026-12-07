@@ -4114,54 +4114,6 @@ Scope {
                     }
                 }
 
-                // ── Credits ──
-                SLabel { t: pal; header: true; text: I18n.tr("Credits") }
-                SCard {
-                    t: pal
-                    Repeater {
-                        model: [
-                            { img: "assets/credits/0-ss.jpg", name: "Rickky", gh: "0-ss",
-                              role: "Owner — the menu bar, the Dock, the Liquid Glass the widgets and more... The one who actually knew what he was doing" },
-                            { img: "assets/credits/vsoultann.png", name: "vSuol", gh: "vsoultann",
-                              role: "Contributors — improved the Settings app, and most of the bugs you would find" }
-                        ]
-                        delegate: Item {
-                            id: cr
-                            required property var modelData
-                            width: parent.width; height: 72
-                            Rectangle { visible: cr.y > 0.5; x: 14; width: parent.width - 14; height: 1; color: pal.sep }
-                            Item {
-                                id: crPic
-                                x: 14; anchors.verticalCenter: parent.verticalCenter
-                                width: 44; height: 44
-                                Item { id: crMask; anchors.fill: parent; visible: false; layer.enabled: true; Rectangle { anchors.fill: parent; radius: width / 2; color: "black" } }
-                                Image {
-                                    anchors.fill: parent
-                                    source: Qt.resolvedUrl(cr.modelData.img)
-                                    sourceSize: Qt.size(96, 96)
-                                    fillMode: Image.PreserveAspectCrop; smooth: true; mipmap: true
-                                    layer.enabled: true
-                                    layer.effect: MultiEffect { maskEnabled: true; maskSource: crMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
-                                }
-                                Rectangle { anchors.fill: parent; radius: width / 2; color: "transparent"; border.width: 1; border.color: pal.cardBorder }
-                            }
-                            Column {
-                                x: 70; anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - 70 - 90
-                                spacing: 2
-                                Text { text: cr.modelData.name; color: pal.text; font.family: root.fontForWeight(Font.DemiBold, pal.fam); font.pixelSize: 13; font.weight: Font.DemiBold }
-                                Text { width: parent.width; text: I18n.tr(cr.modelData.role); wrapMode: Text.WordWrap; color: pal.text2; font.family: root.fontForWeight(Font.Normal, pal.fam); font.pixelSize: 11 }
-                            }
-                            Text {
-                                anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
-                                text: "@" + cr.modelData.gh
-                                color: pal.accent; font.family: root.fontForWeight(Font.Normal, pal.fam); font.pixelSize: 12
-                                font.underline: crMa.containsMouse
-                                MouseArea { id: crMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Quickshell.execDetached(["xdg-open", "https://github.com/" + cr.modelData.gh]) }
-                            }
-                        }
-                    }
-                }
                 Text {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
