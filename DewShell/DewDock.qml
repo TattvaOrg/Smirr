@@ -185,7 +185,7 @@ Scope {
     // the dock keeps one fixed look (dark): switching the system between Light and Dark does not change its colours
     readonly property bool dockDark: true
     property string appearanceMode: "dark"      // light | dark | auto (kept in step with the Menu Bar, see setAppearance)
-    property string dockStyle: "blur"   // "blur" = Normal Blur, "liquid" = Apple Liquid Glass
+    property string dockStyle: "blur"   // "blur" = Normal Blur, "liquid" = Liquid Glass
     // Liquid Glass tuning (settings.json): rim = edge highlight, grain = noise, liquid = refraction depth
     property real glassRim: 0.45
     property real glassGrain: 0.03
@@ -761,6 +761,15 @@ Scope {
         readonly property int preferredHeight: Math.round(880 * root.uiS)
         // the UI scale changed while the window is open: Hyprland keeps the old floating size (and its blur / shadow region), so
         // tell it the new size again
+        function applySidebarBlurProp() {
+            if (root.hub && root.hub.comp && !root.hub.comp.isHyprland) return;
+            var sel = 'window = "title:^(' + prefsWindow.title + ')$"';
+            Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "no_blur", value = "' + (root.glassBlur <= 0 ? "1" : "0") + '", ' + sel + ' })');
+        }
+        Connections {
+            target: root
+            function onGlassBlurChanged() { if (prefsWindow.visible) prefsWindow.applySidebarBlurProp(); }
+        }
         // ── resize that only applies when you let go ──
         // The edge handles no longer start the compositor's live resize: they remember where the drag began, and when the button is
         // released the window is resized once, to the size the drag ended at (left / top edges also move the window so the opposite
@@ -816,6 +825,7 @@ Scope {
                 // shadow and the blur behind the sidebar) matches the window's own corner radius
                 Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "border_size", value = "0", ' + sel + ' })');
                 Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "rounding", value = "' + Math.round(frame.radius * root.uiS) + '", ' + sel + ' })');
+                prefsWindow.applySidebarBlurProp();
                 // Hyprland can remember an older floating size; reapply the compact size after mapping.
                 if (prefsWindow.floatTries >= 2) {
                     Hyprland.dispatch('hl.dsp.window.resize({ x = ' + prefsWindow.preferredWidth + ', y = ' + prefsWindow.preferredHeight + ', "exact", ' + sel + ' })');
@@ -837,7 +847,14 @@ Scope {
             readonly property color sidebar: dark ? "#292929" : "#E9E9EC"
             // the pages are opaque (only the sidebar is translucent), so the cards are solid too
             readonly property color contentSolid: dark ? "#1E1E1E" : "#F5F5F7"
-            readonly property color sidebarGlass: dark ? Qt.rgba(0.17, 0.17, 0.18, 0.55) : Qt.rgba(0.94, 0.94, 0.96, 0.60)
+            readonly property real sidebarBaseAlpha: dark ? 0.55 : 0.60
+            readonly property real sidebarBlurAlpha: root.glassBlur <= 0
+                ? 0
+                : (root.glassBlur <= 5
+                    ? sidebarBaseAlpha * (0.35 + 0.65 * (root.glassBlur / 5))
+                    : Math.min(0.88, sidebarBaseAlpha + (0.88 - sidebarBaseAlpha) * ((root.glassBlur - 5) / 75)))
+            readonly property color sidebarGlass: dark ? Qt.rgba(0.17, 0.17, 0.18, sidebarBlurAlpha)
+                                                       : Qt.rgba(0.94, 0.94, 0.96, sidebarBlurAlpha)
             readonly property color card: dark ? "#2B2B2D" : "#FFFFFF"
             readonly property color cardBorder: dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.12)
             readonly property color windowBorder: dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.22)
@@ -1575,7 +1592,7 @@ Scope {
                                   : I18n.tr("Style of the menus and popovers")
                         SSegmented {
                             t: pal
-                            model: ["Normal Blur", "Apple Liquid Glass"]
+                            model: ["Normal Blur", "Liquid Glass"]
                             segWidth: 128
                             current: (root.bar && root.bar.barStyle === "liquid") ? 1 : 0
                             onPicked: i => { if (root.bar) root.bar.barStyle = (i === 1 ? "liquid" : "blur"); }
@@ -1584,7 +1601,7 @@ Scope {
                     SRow {
                         t: pal
                         title: I18n.tr("Liquid Glass bar")
-                        subtitle: I18n.tr("The menu bar strip itself is Liquid Glass, refracting the wallpaper and windows under it (needs Apple Liquid Glass style)")
+                        subtitle: I18n.tr("The menu bar strip itself is Liquid Glass, refracting the wallpaper and windows under it (needs Liquid Glass style)")
                         SSwitch {
                             t: pal
                             checked: root.bar ? root.bar.barGlass : true
@@ -2318,7 +2335,7 @@ Scope {
                                      : I18n.tr("Blur of the desktop, or refracting Liquid Glass"))
                         SSegmented {
                             t: pal
-                            model: ["Normal Blur", "Apple Liquid Glass"]
+                            model: ["Normal Blur", "Liquid Glass"]
                             segWidth: 128
                             current: root.dockStyle === "liquid" ? 1 : 0
                             onPicked: i => root.dockStyle = (i === 1 ? "liquid" : "blur")
@@ -2328,10 +2345,8 @@ Scope {
 
                 SCard {
                     t: pal
-                    visible: root.dockStyle === "liquid"     // both rows below are Liquid Glass only: no empty card in Normal Blur
                     SRow {
                         t: pal
-                        visible: root.dockStyle === "liquid"
                         title: I18n.tr("Blur")
                         subtitle: I18n.tr("How strongly the glass blurs what's behind it")
                         SSlider {
@@ -3557,7 +3572,7 @@ Scope {
                             Quickshell.execDetached(["sh", "-c", "DEWLOCK_PREVIEW=1 DEWLOCK_CLOCK=\"$1\" timeout 6 qs -c DewLock >/dev/null 2>&1", "sh", cfg]);
                         }
                     }
-                    SButton { t: pal; text: I18n.tr("Lock Screen Now"); onClicked: { prefsWindow.visible = false; Quickshell.execDetached(["sh", "-c", "pgrep -f -- \"-c [M]acLock\" >/dev/null 2>&1 || qs -c DewLock"]); } }
+                    SButton { t: pal; text: I18n.tr("Lock Screen Now"); onClicked: { prefsWindow.visible = false; Quickshell.execDetached(["sh", "-c", "pgrep -f -- \"-c [D]ewLock\" >/dev/null 2>&1 || qs -c DewLock"]); } }
                 }
             }
         }
@@ -5637,11 +5652,11 @@ Scope {
                     y: ui.height - root.margin - height + (ui.tucked ? height + root.margin + 6 : 0)
                     Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
-                    // ── Apple Liquid Glass: real-time refraction of the backdrop (see liquidglass.frag) ──
+                    // ── Liquid Glass: real-time refraction of the backdrop (see liquidglass.frag) ──
                     Loader {
                         id: glassLayer
                         anchors.fill: parent
-                        active: root.liquidActive          // exactly as before: runs on the shared shader until dockglass.frag is built, then swaps
+                        active: root.liquidActive && root.glassBlur > 0          // runs on the shared shader until dockglass.frag is built, then swaps
                         sourceComponent: Item {
                             id: dg
                             // wallpaper's dominant colour: the edge light leans toward it (slides to the new colour when the wallpaper changes)
@@ -5649,7 +5664,7 @@ Scope {
                             Behavior on edgeCol { ColorAnimation { duration: 450; easing.type: Easing.OutCubic } }
                             // blurring at half resolution is visually identical for radii >= 8 px and costs a quarter of the GPU work
                             // the Dock gets extra blur on top of the shared Blur slider (dockBlurBoost px), so it is frosted even at the default setting
-                            readonly property real eb: root.glassBlur + root.dockBlurBoost
+                            readonly property real eb: root.glassBlur <= 0 ? 0 : (root.glassBlur + root.dockBlurBoost)
                             readonly property real ds: eb >= 8 ? 0.5 : 1.0
                             readonly property real bn: eb * 1.5 * ds / 64.0
                             readonly property real margin: 72      // extra backdrop captured around the Dock (refraction + blur reach)
@@ -5759,7 +5774,7 @@ Scope {
                     }
 
                     Rectangle {
-                        visible: !root.liquidActive
+                        visible: !root.liquidActive && root.glassBlur > 0
                         anchors.fill: parent
                         radius: root.cornerRadius
                         color: root.dockDark ? Qt.rgba(0.10, 0.10, 0.11, root.glassOpacity)
@@ -5778,6 +5793,7 @@ Scope {
 
                     // same extra edge detail as the top-bar menus: faint dominant-colour edge (no dark hairline)
                     MenuBorder {
+                        visible: root.glassBlur > 0
                         anchors.fill: parent      // no z: stays below the icon row, so magnified icons are drawn over the border
                         cornerR: root.cornerRadius
                         dark: root.dockDark
@@ -5798,6 +5814,7 @@ Scope {
                         model: 2
                         delegate: Canvas {
                             id: cap
+                            visible: root.glassBlur > 0
                             required property int index
                             readonly property real fadeW: Math.min(root.cornerRadius, root.bgHeight / 2) * 1.05
                             anchors.top: parent.top;       anchors.topMargin: -3

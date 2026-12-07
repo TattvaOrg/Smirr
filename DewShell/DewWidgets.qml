@@ -38,11 +38,12 @@ Scope {
     readonly property string configDir: Quickshell.env("HOME") + "/.config/dewwidgets"
 
     // Liquid Glass look = the Appearance sliders (Translucency / Blur / Liquid strength) of the Dock + Menu Bar
-    readonly property real glassOpacity: dock ? dock.glassOpacity : 0.42
-    readonly property real glassBlur: (dock ? dock.glassBlur : 5) + 11     // the Appearance blur slider, plus 11 more for widgets
-    readonly property real glassLiquid: dock ? dock.glassLiquid : 1.0
-    readonly property real glassRim: dock ? dock.glassRim : 0.45
-    readonly property real glassGrain: dock ? dock.glassGrain : 0.03
+    readonly property bool zeroBlur: !!dock && dock.glassBlur <= 0
+    readonly property real glassOpacity: zeroBlur ? 0 : (dock ? dock.glassOpacity : 0.42)
+    readonly property real glassBlur: zeroBlur ? 0 : ((dock ? dock.glassBlur : 5) + 11)     // the Appearance blur slider, plus 11 more for widgets
+    readonly property real glassLiquid: zeroBlur ? 0 : (dock ? dock.glassLiquid : 1.0)
+    readonly property real glassRim: zeroBlur ? 0 : (dock ? dock.glassRim : 0.45)
+    readonly property real glassGrain: zeroBlur ? 0 : (dock ? dock.glassGrain : 0.03)
     // widgets keep their own look: the shell's Light / Dark setting does not change them (each widget's own style still can)
     readonly property bool darkGlass: true
     // Control Center border colour (follows the wallpaper's dominant colour)
