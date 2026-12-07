@@ -500,7 +500,7 @@ Item {
                 required property var modelData
                 required property int index
                 readonly property var tp: w.tzParts(modelData.tz)
-                width: parent.width / 4; height: parent.height
+                width: parent.width / Math.max(1, w.worldCities.length); height: parent.height
                 Rectangle {
                     visible: index > 0
                     x: 0; y: 24 * w.scaleF; width: 1; height: parent.height - 48 * w.scaleF
@@ -519,20 +519,35 @@ Item {
     }
 
     Item {
+        id: digLargeBox
         anchors.fill: parent
         visible: !w.isAnalog && w.isLarge
-        Rectangle { x: parent.width / 2; y: 18 * w.scaleF; width: 1; height: parent.height - 36 * w.scaleF; color: w.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.09) }
-        Rectangle { x: 18 * w.scaleF; y: parent.height / 2; width: parent.width - 36 * w.scaleF; height: 1; color: w.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.09) }
-        Grid {
+        readonly property int n: w.worldCities.length
+        Rectangle {
+            visible: digLargeBox.n >= 3
+            x: parent.width / 2; y: 18 * w.scaleF; width: 1
+            height: digLargeBox.n === 3 ? (parent.height / 2 - 18 * w.scaleF) : (parent.height - 36 * w.scaleF)
+            color: w.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.09)
+        }
+        Rectangle {
+            visible: digLargeBox.n >= 2
+            x: 18 * w.scaleF; y: parent.height / 2; width: parent.width - 36 * w.scaleF; height: 1
+            color: w.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.09)
+        }
+        Item {
             anchors.fill: parent
             anchors.margins: 8 * w.scaleF
-            columns: 2; rows: 2
             Repeater {
                 model: w.worldCities
                 delegate: DigitalWorldCell {
                     required property var modelData
+                    required property int index
                     readonly property var tp: w.tzParts(modelData.tz)
-                    width: parent.width / 2; height: parent.height / 2
+                    readonly property int cnt: digLargeBox.n
+                    x: (cnt <= 2 || (cnt === 3 && index === 2)) ? 0 : ((index % 2) * parent.width / 2)
+                    y: cnt === 1 ? 0 : (cnt === 2 ? (index * parent.height / 2) : (Math.floor(index / 2) * parent.height / 2))
+                    width: (cnt <= 2 || (cnt === 3 && index === 2)) ? parent.width : (parent.width / 2)
+                    height: cnt === 1 ? parent.height : (parent.height / 2)
                     compact: false
                     cityName: modelData.name
                     timeStr: tp.str
@@ -784,9 +799,9 @@ Item {
             delegate: AnalogDial {
                 required property var modelData
                 readonly property var tp: w.tzParts(modelData.tz)
-                width: parent.width / 4
+                width: parent.width / Math.max(1, w.worldCities.length)
                 height: parent.height
-                dialSize: 74 * w.scaleF
+                dialSize: Math.min(78, 300 / Math.max(1, w.worldCities.length)) * w.scaleF
                 hours: tp.h
                 minutes: tp.m
                 seconds: w.secs
@@ -798,21 +813,25 @@ Item {
         }
     }
 
-    // Large Analog (2x2): World Clock 2x2 grid (matching the 2x2 Apple World Clock widget)
-    Grid {
+    // Large Analog (2x2): World Clock adaptive grid (1, 2, 3, or 4 cities)
+    Item {
+        id: anaLargeBox
         anchors.fill: parent
         anchors.margins: 14 * w.scaleF
-        columns: 2
-        rows: 2
         visible: w.isAnalog && w.isLarge
+        readonly property int n: w.worldCities.length
         Repeater {
             model: w.worldCities
             delegate: AnalogDial {
                 required property var modelData
+                required property int index
                 readonly property var tp: w.tzParts(modelData.tz)
-                width: parent.width / 2
-                height: parent.height / 2
-                dialSize: 144 * w.scaleF
+                readonly property int cnt: anaLargeBox.n
+                x: (cnt <= 2 || (cnt === 3 && index === 2)) ? 0 : ((index % 2) * parent.width / 2)
+                y: cnt === 1 ? 0 : (cnt === 2 ? (index * parent.height / 2) : (Math.floor(index / 2) * parent.height / 2))
+                width: (cnt <= 2 || (cnt === 3 && index === 2)) ? parent.width : (parent.width / 2)
+                height: cnt === 1 ? parent.height : (parent.height / 2)
+                dialSize: (cnt === 1 ? 220 : 144) * w.scaleF
                 hours: tp.h
                 minutes: tp.m
                 seconds: w.secs
