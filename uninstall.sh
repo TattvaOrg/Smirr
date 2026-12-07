@@ -14,7 +14,7 @@ Usage: bash uninstall.sh [OPTIONS]
 
 Options:
   -y, --yes         Skip confirmation prompt
-  --keep-config     Keep saved settings (~/.config/macshell, macbar, macdock, macwidgets)
+  --keep-config     Keep saved settings (~/.config/dew, dewbar, dewdock, dewwidgets)
   -h, --help        Show this help message
 EOF
             exit 0
@@ -33,7 +33,7 @@ QS_DIR="$CFG_HOME/quickshell"
 NIRI_DIR="$CFG_HOME/niri"
 
 if [ "$YES" != 1 ] && [ -t 0 ]; then
-    printf "Uninstall Dew (MacShell) and MacLock from %s? [y/N] " "$HOME"
+    printf "Uninstall Dew (DewShell) and DewLock from %s? [y/N] " "$HOME"
     read -r ans
     case "${ans:-n}" in
         [yY]|[yY][eE][sS]) ;;
@@ -41,29 +41,29 @@ if [ "$YES" != 1 ] && [ -t 0 ]; then
     esac
 fi
 
-echo "==> Stopping running MacShell / MacLock processes..."
-pkill -u "$(id -u)" -f "(^|/)(qs|quickshell)( .*)? (-c|--config) (MacShell|MacLock)( |\$)" 2>/dev/null || true
+echo "==> Stopping running DewShell / DewLock processes..."
+pkill -u "$(id -u)" -f "(^|/)(qs|quickshell)( .*)? (-c|--config) (DewShell|DewLock)( |\$)" 2>/dev/null || true
 
 if command -v systemctl >/dev/null 2>&1; then
-    systemctl --user disable --now macshell-update.timer 2>/dev/null || true
-    rm -f "$CFG_HOME/systemd/user/macshell-update.timer" "$CFG_HOME/systemd/user/macshell-update.service"
+    systemctl --user disable --now dew-update.timer 2>/dev/null || true
+    rm -f "$CFG_HOME/systemd/user/dew-update.timer" "$CFG_HOME/systemd/user/dew-update.service"
     systemctl --user daemon-reload 2>/dev/null || true
 fi
 
 echo "==> Removing installed shell files..."
-rm -rf "$QS_DIR/MacShell" "$QS_DIR/MacLock"
-rm -f "$BIN_DIR/macshell-start" "$BIN_DIR/macshell-update" "$BIN_DIR/macshell-install"
-rm -f "$NIRI_DIR/macshell.kdl"
-rm -rf "$CFG_HOME/hypr-macshell"
+rm -rf "$QS_DIR/DewShell" "$QS_DIR/DewLock"
+rm -f "$BIN_DIR/dew-start" "$BIN_DIR/dew-update" "$BIN_DIR/dew-install"
+rm -f "$NIRI_DIR/dew.kdl"
+rm -rf "$CFG_HOME/hypr-dew"
 
-if [ -f "$NIRI_DIR/config.kdl" ] && grep -qF 'macshell.kdl' "$NIRI_DIR/config.kdl"; then
-    sed -i '/macshell\.kdl/d' "$NIRI_DIR/config.kdl"
-    echo "    Removed macshell.kdl include from $NIRI_DIR/config.kdl"
+if [ -f "$NIRI_DIR/config.kdl" ] && grep -qF 'dew.kdl' "$NIRI_DIR/config.kdl"; then
+    sed -i '/dew\.kdl/d' "$NIRI_DIR/config.kdl"
+    echo "    Removed dew.kdl include from $NIRI_DIR/config.kdl"
 fi
 
 if [ "$KEEP_CONFIG" != 1 ]; then
     echo "==> Removing saved settings and cache..."
-    rm -rf "$CFG_HOME/macshell" "$CFG_HOME/macbar" "$CFG_HOME/macdock" "$CFG_HOME/macwidgets" "$CACHE_HOME/macshell"
+    rm -rf "$CFG_HOME/dew" "$CFG_HOME/dewbar" "$CFG_HOME/dewdock" "$CFG_HOME/dewwidgets" "$CACHE_HOME/dew"
 else
     echo "==> Keeping saved settings (--keep-config)"
 fi
