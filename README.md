@@ -1,30 +1,18 @@
-<h1 align="center">Dew</h1>
-
-<p align="center">
+<div align=center>
+  <img width="128" height="128" alt="Dew logo" src="MacShell/assets/macshell-logo.png" /><br>
   A macOS Tahoe–style <b>menu bar + Dock</b> for <b>Niri</b>, built on <a href="https://quickshell.org">Quickshell</a>,<br>
-  with a real-time <b>Liquid Glass</b> refraction shader, desktop widgets, and a lock screen (<b>MacLock</b>).
-</p>
-
-<p align="center">
-  <img width="128" height="128" alt="Dew logo" src="MacShell/assets/macshell-logo.png" />
-</p>
-
-<p align="center">
+  with a real-time <b>Liquid Glass</b> refraction shader, desktop widgets, and a lock screen (<b>MacLock</b>).<br>
   <a href="https://github.com/YaLTeR/niri"><img src="https://img.shields.io/badge/Niri-Compositor-blue?style=for-the-badge&logo=linux&logoColor=white" alt="Niri" /></a>
   <a href="https://wayland.freedesktop.org/"><img src="https://img.shields.io/badge/Wayland-Native-yellow?style=for-the-badge&logo=wayland&logoColor=white" alt="Wayland" /></a>
   <a href="https://quickshell.org/"><img src="https://img.shields.io/badge/Quickshell-Powered-6f42c1?style=for-the-badge" alt="Quickshell" /></a>
   <a href="https://www.qt.io/"><img src="https://img.shields.io/badge/Qt6-QML-41CD52?style=for-the-badge&logo=qt&logoColor=white" alt="Qt6 QML" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-lightgrey?style=for-the-badge" alt="MIT License" /></a>
-</p>
-
-<h1 align="center">Showcase</h1>
-
+</div>
 <p align="center">
   <img width="854" alt="MacShell quick showcase" src="https://github.com/user-attachments/assets/b75da31c-73a3-4830-af70-2e0b74f85bf0" />
 </p>
 
 <p align="center">
-  <a href="#screenshots">Screenshots</a> ·
   <a href="#install">Install</a> ·
   <a href="#uninstall">Uninstall</a> ·
   <a href="#niri-configuration">Niri config</a> ·
@@ -32,8 +20,6 @@
 </p>
 
 ---
-
-## Screenshots
 
 ### Desktop & Menu Bar
 
