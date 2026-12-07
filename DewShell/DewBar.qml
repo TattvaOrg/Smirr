@@ -159,6 +159,9 @@ Scope {
     property real glassGrain: 0.015
     property real glassLiquid: 1.0
     property real glassBlur: 5
+    property bool transparentMode: false
+    property bool transparentBar: true
+    readonly property bool barZeroBlur: transparentMode && transparentBar
     // ── Keyboard / Mouse / Trackpad (Settings): applied live to Hyprland with `hyprctl eval`, remembered here ──
     property int kbRepeatRate: 35
     property int kbRepeatDelay: 250
@@ -408,7 +411,7 @@ Scope {
     property bool recentLoading: false
 
     readonly property var settingKeys: ["barEnabled", "darkMode", "appearanceMode", "accent", "fontFamily", "barHeight", "uiScaleAuto", "uiScaleManual", "glassOpacity",
-        "barStyle", "barGlass", "glassRim", "glassGrain", "glassLiquid", "glassBlur", "barBgOpacity", "glassRealtime", "liveWallGlass", "glassDebug", "wallpaperPath", "use24h", "language", "showDate",
+        "barStyle", "barGlass", "glassRim", "glassGrain", "glassLiquid", "glassBlur", "transparentMode", "transparentBar", "barBgOpacity", "glassRealtime", "liveWallGlass", "glassDebug", "wallpaperPath", "use24h", "language", "showDate",
         "showSeconds", "showBatteryPercent", "showTray", "showSearch",
         "spotlightEnabled", "reduceMotion", "ccEnabled", "notificationsEnabled", "clockAppEnabled", "ccStyle", "barLogoMode", "barCustomLogoPath", "barWidgets", "weekStartsMonday", "terminal", "launcher",
         "filesCmd", "clipboardCmd", "appUsage", "clipHistory", "clipAutoPaste", "emojiRecent", "screenshotDir", "screenshotDesktop", "screenshotSave", "screenshotClipboard", "screenshotNotify", "nightTemp", "ccControls", "ccPos", "ccSizes", "ccMigRec", "wallpaperDir", "wallpaperFavs", "wallpaperCmd", "wallpaperVideo", "wpRestorePath", "uiSounds", "gamingMode", "gamingAuto", "ccMigGame", "lockArtBackground",
@@ -1206,6 +1209,7 @@ Scope {
         property real grain: 0.03
         property real blur: 5               // backdrop blur radius, px (settings slider)
         property bool debug: false
+        property bool transparent: false
         // Menus that are drawn scaled by the bar size (barPopupScale, around their top-left corner) pass that scale here: the glass shaders
         // position everything in the slab's own UNSCALED coordinates, but the backdrop that is captured has to be the region that really
         // sits behind the scaled menu (same idea as capLocal / capScreen of the Control Center). 1 = the slab is not scaled.
@@ -1217,7 +1221,7 @@ Scope {
         signal shaderError()
 
         Rectangle {
-            visible: !g.liquid && g.blur > 0
+            visible: !g.liquid && !g.transparent
             anchors.fill: parent
             radius: g.cornerR
             color: g.dark ? Qt.rgba(0.12, 0.12, 0.13, 0.30 + g.tint * 0.9) : Qt.rgba(1, 1, 1, 0.30 + g.tint * 0.7)
@@ -1276,7 +1280,7 @@ Scope {
                     id: bblurFx
                     source: bsrc
                     width: (g.width + 2 * (lg.p + lg.m)) * lg.ds; height: (g.height + 2 * (lg.p + lg.m)) * lg.ds
-                    blurEnabled: g.blur > 0
+                    blurEnabled: !g.transparent && g.blur > 0
                     blurMax: 64
                     blur: Math.min(1.0, lg.bn)
                     autoPaddingEnabled: false
@@ -1310,7 +1314,7 @@ Scope {
                 }
                 ShaderEffect {
                     id: fx
-                    visible: g.blur > 0
+                    visible: !g.transparent
                     x: -lg.p; y: -lg.p
                     width: g.width + 2 * lg.p
                     height: g.height + 2 * lg.p
@@ -1373,6 +1377,7 @@ Scope {
         property bool whiteEdge: true       // the light inner ring of the non-liquid pane (off for Spotlight: dark outline only)
         property real grain: 0.03
         property bool debug: false
+        property bool transparent: root.barZeroBlur
         signal failed()
     }
 
@@ -1411,7 +1416,7 @@ Scope {
             id: pgFx
             source: pgSrc
             width: pgSrc.sourceRect.width; height: pgSrc.sourceRect.height
-            blurEnabled: pgc.blur > 0
+            blurEnabled: !pgc.transparent && pgc.blur > 0
             blurMax: 64
             blur: Math.min(1.0, (pgc.blur * pgc.blurMul) * 1.4 / 64.0)
             autoPaddingEnabled: false
@@ -1441,7 +1446,7 @@ Scope {
             borderAmount: 1
             whiteEdge: false
             grain: root.glassGrain
-            blur: pg.fromCC ? root.glassBlur : (root.glassBlur <= 0 ? 0 : pg.topBarBlur)
+            blur: pg.fromCC ? root.glassBlur : pg.topBarBlur
             debug: root.glassDebug
             onFailed: root.glassState = "failed"
         }
@@ -1468,7 +1473,7 @@ Scope {
         readonly property point fp: framePos()
 
         Rectangle {
-            visible: !gg.gx.liquid && gg.gx.blur > 0
+            visible: !gg.gx.liquid && !gg.gx.transparent
             anchors.fill: parent
             radius: gg.cornerR
             // identical to the Dock's "Normal Blur" pane: a translucent tint over the compositor blur
@@ -1488,7 +1493,7 @@ Scope {
         Loader {
             anchors.fill: parent
             active: gg.gx.liquid && gg.gx.src !== null && gg.visible
-            visible: gg.gx.blur > 0
+            visible: !gg.gx.transparent
             sourceComponent: Item {
                 ShaderEffect {
                     x: -gg.pad; y: -gg.pad
@@ -1525,7 +1530,7 @@ Scope {
         }
         // light mode: a soft frosted-white layer (brighter at the top, like a lit pane) so dark text stays readable on any backdrop
         Rectangle {
-            visible: !gg.gx.dark && gg.gx.lightVeil > 0.001 && gg.gx.blur > 0
+            visible: !gg.gx.dark && gg.gx.lightVeil > 0.001 && !gg.gx.transparent
             anchors.fill: parent
             radius: gg.cornerR
             gradient: Gradient {
@@ -4287,7 +4292,7 @@ Scope {
     }
     function resetSettings() {
         barEnabled = true;
-        darkMode = true; appearanceMode = "dark"; accent = "#0a84ff"; fontFamily = "Open Runde"; glassOpacity = 0.42; glassBlur = 5; barBgOpacity = 0.10; glassRealtime = false; liveWallGlass = false;
+        darkMode = true; appearanceMode = "dark"; accent = "#0a84ff"; fontFamily = "Open Runde"; glassOpacity = 0.42; glassBlur = 5; transparentMode = false; transparentBar = true; barBgOpacity = 0.10; glassRealtime = false; liveWallGlass = false;
         barStyle = "liquid"; use24h = true; showDate = true; showSeconds = false; showBatteryPercent = true;
         showTray = true; showSearch = true;
         spotlightEnabled = true; ccEnabled = true; notificationsEnabled = true; clockAppEnabled = true; ccStyle = "tiles";
@@ -4305,7 +4310,7 @@ Scope {
         onLoaded: {
             try {
                 var o = JSON.parse(text());
-                root.applySettings(o, ["darkMode", "appearanceMode", "accent", "fontFamily", "glassOpacity", "glassRim", "glassGrain", "glassLiquid", "glassBlur", "wallpaperPath"]);
+                root.applySettings(o, ["darkMode", "appearanceMode", "accent", "fontFamily", "glassOpacity", "glassRim", "glassGrain", "glassLiquid", "glassBlur", "transparentMode", "transparentBar", "wallpaperPath"]);
                 if (o.dockStyle !== undefined) root.barStyle = (o.dockStyle === "liquid") ? "liquid" : "blur";
             } catch (err) { }
             store.path = root.configDir + "/settings.json";
@@ -5156,7 +5161,7 @@ Scope {
             // whole bar (icons and text included). Mapped from the start (declared before the bar) it stays under it. With the
             // fill off it shrinks to 1 px and stays fully transparent, so nothing is blurred.
             visible: true
-            readonly property bool fillOn: root.barBgOpacity > 0.001 && root.glassBlur > 0
+            readonly property bool fillOn: root.barBgOpacity > 0.001 && !root.barZeroBlur
             anchors { left: true; right: true; top: true }
             implicitHeight: fillOn ? root.barH : 1
             color: "transparent"
@@ -5858,6 +5863,7 @@ Scope {
                     rim: root.glassRim
                     grain: root.glassGrain
                     blur: root.glassBlur
+                    transparent: root.barZeroBlur
                     debug: root.glassDebug
                     onShaderError: root.glassState = "failed"
                 }
@@ -8262,6 +8268,7 @@ Scope {
                         whiteEdge: false                    // no light inner ring on the non-liquid fallback pane
                         grain: root.glassGrain
                         blur: root.glassBlur
+                    transparent: root.barZeroBlur
                         debug: root.glassDebug
                         onFailed: root.glassState = "failed"
                     }
@@ -9662,6 +9669,7 @@ Scope {
                         rim: root.glassRim
                         grain: root.glassGrain
                         blur: root.glassBlur
+                    transparent: root.barZeroBlur
                         debug: root.glassDebug
                         onShaderError: root.glassState = "failed"
                         rimTint: 1

@@ -76,7 +76,7 @@ Item {
     // ───────────────────────── background ─────────────────────────
     Rectangle {
         anchors.fill: parent
-        visible: w.style === "normal"
+        visible: w.style === "normal" && w.glassBlur > 0
         radius: w.radiusPx
         gradient: Gradient {
             GradientStop { position: 0.0; color: w.dark ? "#3A3A3D" : "#FFFFFF" }
@@ -86,7 +86,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        visible: w.style === "liquid" && !w.glassOn
+        visible: w.style === "liquid" && !w.glassOn && w.glassBlur > 0
         radius: w.radiusPx
         gradient: Gradient {
             GradientStop { position: 0.0; color: w.dark ? Qt.rgba(0.22, 0.22, 0.25, 0.82) : Qt.rgba(1.0, 1.0, 1.0, 0.88) }
@@ -771,7 +771,7 @@ Item {
     }
     Rectangle {
         anchors.fill: parent
-        visible: w.style === "normal"
+        visible: w.style === "normal" && w.glassBlur > 0
         radius: w.radiusPx
         color: "transparent"
         border.width: 1

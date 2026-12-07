@@ -196,6 +196,13 @@ Scope {
     readonly property bool glassRT: glassLive
     property real glassBlur: 5            // Liquid Glass backdrop blur radius, px (settings slider)
     readonly property real dockBlurBoost: 8    // extra px of blur added on top of glassBlur for the Dock glass only
+    property bool transparentMode: false
+    property bool transparentDock: true
+    property bool transparentWidgets: true
+    property bool transparentBar: true
+    property bool transparentSidebar: true
+    readonly property bool dockZeroBlur: transparentMode && transparentDock
+    readonly property bool sidebarZeroBlur: transparentMode && transparentSidebar
     property bool glassDebug: false       // settings.json only: draw the raw Liquid Glass backdrop texture
     property string wallpaperPath: ""    // optional override for the wallpaper the Liquid Glass refracts
     property real glassOpacity: 0.42     // 0 = fully clear; below the layerrule's ignore_alpha (0.2) the blur turns off
@@ -845,7 +852,7 @@ Scope {
             // the pages are opaque (only the sidebar is translucent), so the cards are solid too
             readonly property color contentSolid: dark ? "#1E1E1E" : "#F5F5F7"
             readonly property real sidebarBaseAlpha: dark ? 0.55 : 0.60
-            readonly property real sidebarBlurAlpha: root.glassBlur <= 0
+            readonly property real sidebarBlurAlpha: root.sidebarZeroBlur
                 ? 0
                 : (root.glassBlur <= 5
                     ? sidebarBaseAlpha * (0.35 + 0.65 * (root.glassBlur / 5))
@@ -2374,6 +2381,60 @@ Scope {
                             leftLabel: I18n.tr("Subtle"); rightLabel: I18n.tr("Very liquid")
                             resetValue: 1.0
                             onMoved: v => root.setLook("glassLiquid", v)
+                        }
+                    }
+                }
+
+                SCard {
+                    t: pal
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Transparent")
+                        subtitle: I18n.tr("Make shell surfaces transparent; uncheck any surface below to keep it blurred")
+                        SSwitch {
+                            t: pal
+                            checked: root.transparentMode
+                            onToggled: v => root.setLook("transparentMode", v)
+                        }
+                    }
+                    SRow {
+                        t: pal
+                        visible: root.transparentMode
+                        title: I18n.tr("Dock")
+                        SSwitch {
+                            t: pal
+                            checked: root.transparentDock
+                            onToggled: v => root.transparentDock = v
+                        }
+                    }
+                    SRow {
+                        t: pal
+                        visible: root.transparentMode
+                        title: I18n.tr("Widgets")
+                        SSwitch {
+                            t: pal
+                            checked: root.transparentWidgets
+                            onToggled: v => root.transparentWidgets = v
+                        }
+                    }
+                    SRow {
+                        t: pal
+                        visible: root.transparentMode
+                        title: I18n.tr("Menu Bar")
+                        SSwitch {
+                            t: pal
+                            checked: root.transparentBar
+                            onToggled: v => root.setLook("transparentBar", v)
+                        }
+                    }
+                    SRow {
+                        t: pal
+                        visible: root.transparentMode
+                        title: I18n.tr("Settings side panel")
+                        SSwitch {
+                            t: pal
+                            checked: root.transparentSidebar
+                            onToggled: v => root.transparentSidebar = v
                         }
                     }
                 }
@@ -4295,6 +4356,7 @@ Scope {
         iconSize = 52; magnification = 1.7; magnificationEnabled = true;
         spacing = 6; margin = 6; cornerRadius = 18;
         darkMode = true; appearanceMode = "dark"; glassOpacity = 0.42; glassBlur = 5; glassLiquid = 1.0; dockStyle = "blur"; accent = "#0a84ff"; fontFamily = "Open Runde";
+        transparentMode = false; transparentDock = true; transparentWidgets = true; transparentBar = true; transparentSidebar = true;
         iconTint = false; iconTintColor = "#0a84ff"; iconTintStrength = 1.0;
         hideMode = "smart"; hideDelay = 450; monitor = "";
         showTrash = true; showLabels = true; showIndicators = true; bounceOnLaunch = true; showThumbs = true; windowCapture = true; glassLive = true;
@@ -4303,7 +4365,8 @@ Scope {
     // ── settings persistence (~/.config/dewdock/settings.json) ──
     readonly property string settingsSig: [dockEnabled, settingsEnabled, desktopIcons, desktopIconSize, iconSize, magnification, magnificationEnabled, spacing, margin,
         cornerRadius, darkMode, appearanceMode, glassOpacity, glassBlur, glassLiquid, dockStyle, wallpaperPath, String(accent), fontFamily, hideMode, hideDelay, monitor,
-        showTrash, showLabels, showIndicators, bounceOnLaunch, showThumbs, windowCapture, glassLive, iconTint, iconTintColor, iconTintStrength].join("|")
+        showTrash, showLabels, showIndicators, bounceOnLaunch, showThumbs, windowCapture, glassLive, iconTint, iconTintColor, iconTintStrength,
+        transparentMode, transparentDock, transparentWidgets, transparentBar, transparentSidebar].join("|")
     property bool settingsReady: false
     onSettingsSigChanged: if (settingsReady) saveTimer.restart()
     onShowTrashChanged: { rebuild(); if (showTrash) trashCheck(); }
@@ -4320,7 +4383,9 @@ Scope {
             hideMode: hideMode, hideDelay: hideDelay, monitor: monitor,
             showTrash: showTrash, showLabels: showLabels, showIndicators: showIndicators,
             bounceOnLaunch: bounceOnLaunch, showThumbs: showThumbs, windowCapture: windowCapture, glassLive: glassLive,
-            iconTint: iconTint, iconTintColor: iconTintColor, iconTintStrength: iconTintStrength
+            iconTint: iconTint, iconTintColor: iconTintColor, iconTintStrength: iconTintStrength,
+            transparentMode: transparentMode, transparentDock: transparentDock, transparentWidgets: transparentWidgets,
+            transparentBar: transparentBar, transparentSidebar: transparentSidebar
         };
         settingsStore.setText(JSON.stringify(o, null, 2));
     }
@@ -4329,7 +4394,8 @@ Scope {
         if (!o || typeof o !== "object") return;
         var keys = ["dockEnabled", "settingsEnabled", "desktopIcons", "desktopIconSize", "iconSize", "magnification", "magnificationEnabled", "spacing", "margin", "cornerRadius",
                     "darkMode", "appearanceMode", "glassOpacity", "dockStyle", "wallpaperPath", "glassDebug", "glassRim", "glassGrain", "glassLiquid", "glassBlur", "accent", "fontFamily", "hideMode", "hideDelay", "monitor",
-                    "showTrash", "showLabels", "showIndicators", "bounceOnLaunch", "showThumbs", "windowCapture", "glassLive", "iconTint", "iconTintColor", "iconTintStrength"];
+                    "showTrash", "showLabels", "showIndicators", "bounceOnLaunch", "showThumbs", "windowCapture", "glassLive", "iconTint", "iconTintColor", "iconTintStrength",
+                    "transparentMode", "transparentDock", "transparentWidgets", "transparentBar", "transparentSidebar"];
         for (var i = 0; i < keys.length; i++) {
             if (o[keys[i]] === undefined) continue;
             try { root[keys[i]] = o[keys[i]]; } catch (err) { }
@@ -5691,7 +5757,7 @@ Scope {
                         id: glassLayer
                         anchors.fill: parent
                         active: root.liquidActive          // keep bsrc alive so hideSource continues hiding glassBackdrop
-                        visible: root.glassBlur > 0
+                        visible: !root.dockZeroBlur
                         sourceComponent: Item {
                             id: dg
                             // wallpaper's dominant colour: the edge light leans toward it (slides to the new colour when the wallpaper changes)
@@ -5699,7 +5765,7 @@ Scope {
                             Behavior on edgeCol { ColorAnimation { duration: 450; easing.type: Easing.OutCubic } }
                             // blurring at half resolution is visually identical for radii >= 8 px and costs a quarter of the GPU work
                             // the Dock gets extra blur on top of the shared Blur slider (dockBlurBoost px), so it is frosted even at the default setting
-                            readonly property real eb: root.glassBlur <= 0 ? 0 : (root.glassBlur + root.dockBlurBoost)
+                            readonly property real eb: root.glassBlur + root.dockBlurBoost
                             readonly property real ds: eb >= 8 ? 0.5 : 1.0
                             readonly property real bn: eb * 1.5 * ds / 64.0
                             readonly property real margin: 72      // extra backdrop captured around the Dock (refraction + blur reach)
@@ -5730,7 +5796,7 @@ Scope {
                                 id: bblurFx
                                 source: bsrc
                                 width: bsrc.sourceRect.width * dg.ds; height: bsrc.sourceRect.height * dg.ds
-                                blurEnabled: dg.eb > 0
+                                blurEnabled: true
                                 blurMax: 64
                                 blur: Math.min(1.0, dg.bn)
                                 autoPaddingEnabled: false
@@ -5809,7 +5875,7 @@ Scope {
                     }
 
                     Rectangle {
-                        visible: !root.liquidActive && root.glassBlur > 0
+                        visible: !root.liquidActive && !root.dockZeroBlur
                         anchors.fill: parent
                         radius: root.cornerRadius
                         color: root.dockDark ? Qt.rgba(0.10, 0.10, 0.11, root.glassOpacity)
@@ -5828,7 +5894,7 @@ Scope {
 
                     // same extra edge detail as the top-bar menus: faint dominant-colour edge (no dark hairline)
                     MenuBorder {
-                        visible: root.glassBlur > 0
+                        visible: !root.dockZeroBlur
                         anchors.fill: parent      // no z: stays below the icon row, so magnified icons are drawn over the border
                         cornerR: root.cornerRadius
                         dark: root.dockDark
@@ -5849,7 +5915,7 @@ Scope {
                         model: 2
                         delegate: Canvas {
                             id: cap
-                            visible: root.glassBlur > 0
+                            visible: !root.dockZeroBlur
                             required property int index
                             readonly property real fadeW: Math.min(root.cornerRadius, root.bgHeight / 2) * 1.05
                             anchors.top: parent.top;       anchors.topMargin: -3

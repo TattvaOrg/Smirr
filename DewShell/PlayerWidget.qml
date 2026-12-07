@@ -172,7 +172,7 @@ Item {
     // Light face
     Rectangle {
         anchors.fill: parent
-        visible: w.style === "light"
+        visible: w.style === "light" && w.glassBlur > 0
         radius: w.radiusPx
         gradient: Gradient {
             GradientStop { position: 0.0; color: w.faceTint ? w.tintFace(0.92, 0.85) : "#E9EAEB"; Behavior on color { ColorAnimation { duration: 400 } } }
@@ -184,7 +184,7 @@ Item {
     // Dark face
     Rectangle {
         anchors.fill: parent
-        visible: w.style === "dark"
+        visible: w.style === "dark" && w.glassBlur > 0
         radius: w.radiusPx
         gradient: Gradient {
             GradientStop { position: 0.0; color: w.faceTint ? w.tintFace(0.29, 0.75) : "#38393D"; Behavior on color { ColorAnimation { duration: 400 } } }
@@ -196,7 +196,7 @@ Item {
     // Liquid fallback / gallery preview: frosted card
     Rectangle {
         anchors.fill: parent
-        visible: w.style === "liquid" && !w.glassOn
+        visible: w.style === "liquid" && !w.glassOn && w.glassBlur > 0
         radius: w.radiusPx
         gradient: Gradient {
             GradientStop { position: 0.0; color: w.dark ? Qt.rgba(0.22, 0.22, 0.25, 0.82) : Qt.rgba(1.0, 1.0, 1.0, 0.88) }
