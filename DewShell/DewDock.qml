@@ -749,13 +749,20 @@ Scope {
             fwdStack = f;
             cur = p;
         }
-        onCurChanged: flick.contentY = 0
+        onCurChanged: {
+            flick.contentY = 0;
+            if (root.hub && root.hub.widgets && prefsWindow.panes[cur] && prefsWindow.panes[cur].id !== "widgets")
+                root.hub.widgets.editing = false;
+        }
 
         Shortcut { sequences: ["Escape", "Ctrl+W"]; onActivated: prefsWindow.visible = false }
 
         // Settings always opens as a floating, centred window: the shell registers its own window rule (root.registerSettingsRule),
         // so no windowrule is needed in the Hyprland config. The dispatches below are only the fallback / re-apply.
-        onVisibleChanged: if (visible) { root.registerSettingsRule(false); if (root.bar) { root.bar.updateDialogOpen = root.bar.updateState === "available"; root.bar.checkForUpdates(true); } showNormal(); applyScaledSize(); floatTries = 0; floatTimer.restart(); if (root.glassState === "idle") root.startGlass(); }
+        onVisibleChanged: {
+            if (visible) { root.registerSettingsRule(false); if (root.bar) { root.bar.updateDialogOpen = root.bar.updateState === "available"; root.bar.checkForUpdates(true); } showNormal(); applyScaledSize(); floatTries = 0; floatTimer.restart(); if (root.glassState === "idle") root.startGlass(); }
+            else if (root.hub && root.hub.widgets) { root.hub.widgets.editing = false; }
+        }
         property int floatTries: 0
         readonly property int preferredWidth: Math.round(800 * root.uiS)
         readonly property int preferredHeight: Math.round(880 * root.uiS)
