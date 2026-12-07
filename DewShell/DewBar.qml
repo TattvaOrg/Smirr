@@ -154,7 +154,7 @@ Scope {
     // popovers and the Control Center scale with the same slider (smaller bar -> smaller panels, down to 70 %)
     readonly property real barPopupScale: Math.max(0.5, Math.min(1.25, (1 + (barHeight - 28) / 60) * uiScale))
     property real glassOpacity: 0.42
-    property string barStyle: "liquid"        // "liquid" = Apple Liquid Glass popovers, "blur" = flat translucent
+    property string barStyle: "liquid"        // "liquid" = Liquid Glass popovers, "blur" = flat translucent
     property real glassRim: 0.45
     property real glassGrain: 0.015
     property real glassLiquid: 1.0
@@ -1440,7 +1440,7 @@ Scope {
             borderAmount: 1
             whiteEdge: false
             grain: root.glassGrain
-            blur: pg.fromCC ? root.glassBlur : pg.topBarBlur
+            blur: pg.fromCC ? root.glassBlur : (root.glassBlur <= 0 ? 0 : pg.topBarBlur)
             debug: root.glassDebug
             onFailed: root.glassState = "failed"
         }
@@ -1467,7 +1467,7 @@ Scope {
         readonly property point fp: framePos()
 
         Rectangle {
-            visible: !gg.gx.liquid
+            visible: !gg.gx.liquid && gg.gx.blur > 0
             anchors.fill: parent
             radius: gg.cornerR
             // identical to the Dock's "Normal Blur" pane: a translucent tint over the compositor blur
@@ -1486,7 +1486,7 @@ Scope {
         }
         Loader {
             anchors.fill: parent
-            active: gg.gx.liquid && gg.gx.src !== null && gg.visible
+            active: gg.gx.liquid && gg.gx.blur > 0 && gg.gx.src !== null && gg.visible
             sourceComponent: Item {
                 ShaderEffect {
                     x: -gg.pad; y: -gg.pad
@@ -1523,7 +1523,7 @@ Scope {
         }
         // light mode: a soft frosted-white layer (brighter at the top, like a lit pane) so dark text stays readable on any backdrop
         Rectangle {
-            visible: !gg.gx.dark && gg.gx.lightVeil > 0.001
+            visible: !gg.gx.dark && gg.gx.lightVeil > 0.001 && gg.gx.blur > 0
             anchors.fill: parent
             radius: gg.cornerR
             gradient: Gradient {
@@ -5037,7 +5037,7 @@ Scope {
             var e = root.lookup(id);
             seen[id] = apps.length;
             apps.push({ appId: id, cls: t.appId, name: id === "systemsettings" ? "System Settings" : (id === "org.quickshell" ? "DewShell" : (e ? e.name : id)),
-                        icon: id === "systemsettings" ? "preferences-system" : (id === "org.quickshell" ? root.logoPath : (e ? e.icon : "")), win: t, count: 1 });
+                        icon: (id === "systemsettings" || id === "org.quickshell") ? root.logoPath : (e ? e.icon : ""), win: t, count: 1 });
         }
         return apps;
     }
@@ -5154,7 +5154,7 @@ Scope {
             // whole bar (icons and text included). Mapped from the start (declared before the bar) it stays under it. With the
             // fill off it shrinks to 1 px and stays fully transparent, so nothing is blurred.
             visible: true
-            readonly property bool fillOn: root.barBgOpacity > 0.001
+            readonly property bool fillOn: root.barBgOpacity > 0.001 && root.glassBlur > 0
             anchors { left: true; right: true; top: true }
             implicitHeight: fillOn ? root.barH : 1
             color: "transparent"
@@ -5839,7 +5839,7 @@ Scope {
                 // Settings → Menu Bar → "Liquid Glass bar". Sits under every bar item.
                 LGlass {
                     id: barGlassStrip
-                    visible: root.barGlass && root.liquidActive
+                    visible: root.barGlass && root.liquidActive && root.glassBlur > 0
                     x: 0; y: 0
                     width: ui.width
                     height: root.barH
