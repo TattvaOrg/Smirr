@@ -23,6 +23,8 @@ jobs:
 
       - name: Run qmllint on all QML files
         run: |
+          export PATH="/usr/lib/qt6/bin:$PATH"
+          command -v qmllint
           tmp=$(mktemp -d)
           for f in $(find DewShell DewLock DewGreeter DewInstaller -name '*.qml' | sort); do
             echo "Linting $f"
