@@ -25,7 +25,45 @@ Item {
     // data is only fetched for widgets that are on the desktop
     function wants(type) { return host ? (host.rev >= 0 && host.count(type) > 0) : false; }
     function comp(type) {
-        return ({ batteries: cBatteries, notes: cNotes, photos: cPhotos, reminders: cReminders, alarms: cAlarms, stocks: cStocks })[type] || null;
+        return ({ batteries: cBatteries, notes: cNotes, photos: cPhotos, reminders: cReminders, alarms: cAlarms, stocks: cStocks, pomodoro: cPomodoro, toggles: cToggles })[type] || null;
+    }
+
+    // Pomodoro / Focus Timer state
+    property bool pomoRunning: false
+    property bool pomoIsBreak: false
+    property int pomoLeftSec: 25 * 60
+    property int pomoSessions: 0
+    readonly property int pomoTotalSec: pomoIsBreak ? 5 * 60 : 25 * 60
+    readonly property string pomoTimeStr: ("0" + Math.floor(pomoLeftSec / 60)).slice(-2) + ":" + ("0" + (pomoLeftSec % 60)).slice(-2)
+    Timer {
+        interval: 1000; repeat: true
+        running: root.pomoRunning
+        onTriggered: {
+            if (root.pomoLeftSec > 1) {
+                root.pomoLeftSec--;
+            } else {
+                root.pomoRunning = false;
+                if (!root.pomoIsBreak) root.pomoSessions++;
+                root.pomoIsBreak = !root.pomoIsBreak;
+                root.pomoLeftSec = root.pomoIsBreak ? 5 * 60 : 25 * 60;
+                if (root.bar) root.bar.playSound("glass", 0.7);
+            }
+        }
+    }
+    function pomoToggle() {
+        pomoRunning = !pomoRunning;
+        if (bar) bar.playSound("tink", 0.5);
+    }
+    function pomoReset() {
+        pomoRunning = false;
+        pomoLeftSec = pomoIsBreak ? 5 * 60 : 25 * 60;
+        if (bar) bar.playSound("tink", 0.4);
+    }
+    function pomoSwitch() {
+        pomoRunning = false;
+        pomoIsBreak = !pomoIsBreak;
+        pomoLeftSec = pomoIsBreak ? 5 * 60 : 25 * 60;
+        if (bar) bar.playSound("pop", 0.4);
     }
 
     // stocks (Yahoo chart API) every 10 min
@@ -733,6 +771,234 @@ Item {
                                 anchors.right: parent.right; width: pct.implicitWidth + 10; height: 16; radius: 4; color: col(q)
                                 Text { id: pct; anchors.centerIn: parent; text: q ? (chg(q) >= 0 ? "+" : "") + chg(q).toFixed(2) + "%" : ""; color: ctx && ctx.mono ? root.accent : "white"; font.family: Fonts.forWeight(Font.Bold, root.fam); font.pixelSize: 10; font.weight: Font.Bold }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: cPomodoro
+        Item {
+            readonly property var ctx: parent ? parent.ctx : null
+            readonly property bool med: ctx && ctx.size !== "s"
+            readonly property bool large: ctx && ctx.size === "l"
+            readonly property real pct: root.pomoTotalSec > 0 ? (1.0 - root.pomoLeftSec / root.pomoTotalSec) : 0
+            readonly property color ringCol: root.pomoIsBreak ? "#30D158" : root.accent
+
+            // Small (1x1): ring + countdown + Play/Reset buttons
+            Item {
+                visible: !parent.med
+                anchors.fill: parent
+                Text {
+                    x: 0; y: 0
+                    text: root.pomoIsBreak ? "BREAK" : "FOCUS"
+                    color: parent.parent.ringCol
+                    font.family: Fonts.forWeight(Font.Bold, root.fam); font.weight: Font.Bold; font.pixelSize: 10
+                    font.letterSpacing: 0.6
+                }
+                Text {
+                    anchors.right: parent.right; y: 0
+                    text: root.pomoSessions + "×"
+                    color: ctx ? ctx.fg2 : "gray"
+                    font.family: root.fam; font.pixelSize: 10
+                }
+                Item {
+                    anchors.centerIn: parent
+                    anchors.verticalCenterOffset: -4
+                    width: 82; height: 82
+                    Canvas {
+                        anchors.fill: parent; antialiasing: true
+                        property real p: parent.parent.parent.pct
+                        property color col: parent.parent.parent.ringCol
+                        property color trk: ctx && ctx.dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.12)
+                        onPChanged: requestPaint(); onColChanged: requestPaint(); onTrkChanged: requestPaint()
+                        onPaint: {
+                            var c = getContext("2d"); c.reset(); var r = width / 2 - 4;
+                            c.lineWidth = 5.5; c.lineCap = "round";
+                            c.strokeStyle = trk; c.beginPath(); c.arc(width / 2, height / 2, r, 0, Math.PI * 2); c.stroke();
+                            if (p > 0) { c.strokeStyle = col; c.beginPath(); c.arc(width / 2, height / 2, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); c.stroke(); }
+                        }
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        text: root.pomoTimeStr
+                        color: ctx ? ctx.fg : "white"
+                        font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.weight: Font.DemiBold; font.pixelSize: 18
+                        font.features: { "tnum": 1 }
+                    }
+                }
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    spacing: 8
+                    Rectangle {
+                        width: 58; height: 22; radius: 11
+                        color: root.pomoRunning ? Qt.rgba(1, 0.27, 0.23, 0.22) : Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.25)
+                        Text {
+                            anchors.centerIn: parent
+                            text: root.pomoRunning ? I18n.tr("Pause") : I18n.tr("Start")
+                            color: ctx ? ctx.fg : "white"
+                            font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.weight: Font.DemiBold; font.pixelSize: 11
+                        }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.pomoToggle() }
+                    }
+                    Rectangle {
+                        width: 22; height: 22; radius: 11
+                        color: ctx && ctx.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.08)
+                        Text { anchors.centerIn: parent; text: "↺"; color: ctx ? ctx.fg : "white"; font.pixelSize: 12 }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.pomoReset() }
+                    }
+                }
+            }
+
+            // Medium / Large: ring on left + controls & session stats on right
+            Row {
+                visible: parent.med
+                anchors.fill: parent
+                spacing: 16
+                Item {
+                    width: parent.height; height: parent.height
+                    Canvas {
+                        anchors.fill: parent; antialiasing: true
+                        property real p: parent.parent.parent.pct
+                        property color col: parent.parent.parent.ringCol
+                        property color trk: ctx && ctx.dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.12)
+                        onPChanged: requestPaint(); onColChanged: requestPaint(); onTrkChanged: requestPaint()
+                        onPaint: {
+                            var c = getContext("2d"); c.reset(); var r = width / 2 - 6;
+                            c.lineWidth = 7; c.lineCap = "round";
+                            c.strokeStyle = trk; c.beginPath(); c.arc(width / 2, height / 2, r, 0, Math.PI * 2); c.stroke();
+                            if (p > 0) { c.strokeStyle = col; c.beginPath(); c.arc(width / 2, height / 2, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); c.stroke(); }
+                        }
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        text: root.pomoTimeStr
+                        color: ctx ? ctx.fg : "white"
+                        font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.weight: Font.DemiBold; font.pixelSize: parent.parent.parent.large ? 30 : 24
+                        font.features: { "tnum": 1 }
+                    }
+                }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+                    Text {
+                        text: root.pomoIsBreak ? I18n.tr("Short Break") : I18n.tr("Focus Session")
+                        color: parent.parent.parent.ringCol
+                        font.family: Fonts.forWeight(Font.Bold, root.fam); font.weight: Font.Bold; font.pixelSize: 13
+                    }
+                    Text {
+                        text: root.pomoSessions + (root.pomoSessions === 1 ? " session today" : " sessions today")
+                        color: ctx ? ctx.fg2 : "gray"
+                        font.family: root.fam; font.pixelSize: 11.5
+                    }
+                    Row {
+                        spacing: 8
+                        Rectangle {
+                            width: 68; height: 26; radius: 13
+                            color: root.pomoRunning ? Qt.rgba(1, 0.27, 0.23, 0.24) : Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.26)
+                            Text {
+                                anchors.centerIn: parent
+                                text: root.pomoRunning ? I18n.tr("Pause") : I18n.tr("Start")
+                                color: ctx ? ctx.fg : "white"
+                                font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.weight: Font.DemiBold; font.pixelSize: 12
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.pomoToggle() }
+                        }
+                        Rectangle {
+                            width: 54; height: 26; radius: 13
+                            color: ctx && ctx.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.08)
+                            Text { anchors.centerIn: parent; text: I18n.tr("Reset"); color: ctx ? ctx.fg : "white"; font.family: root.fam; font.pixelSize: 11.5 }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.pomoReset() }
+                        }
+                        Rectangle {
+                            width: 54; height: 26; radius: 13
+                            color: ctx && ctx.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.08)
+                            Text { anchors.centerIn: parent; text: root.pomoIsBreak ? "25m" : "5m"; color: ctx ? ctx.fg : "white"; font.family: root.fam; font.pixelSize: 11.5 }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.pomoSwitch() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: cToggles
+        Item {
+            readonly property var ctx: parent ? parent.ctx : null
+            readonly property bool med: ctx && ctx.size === "m"
+            readonly property bool large: ctx && ctx.size === "l"
+            readonly property var items: [
+                { id: "wifi",  label: I18n.tr("Wi-Fi"),       icon: "Wi", on: !!(root.bar && root.bar.wifiOn),     col: root.accent },
+                { id: "bt",    label: I18n.tr("Bluetooth"),   icon: "BT", on: !!(root.bar && root.bar.btOn),       col: "#0A84FF" },
+                { id: "game",  label: I18n.tr("Game Mode"),   icon: "GM", on: !!(root.bar && root.bar.gaming),     col: "#FF9F0A" },
+                { id: "dnd",   label: I18n.tr("Focus"),       icon: "DN", on: !!(root.bar && root.bar.dnd),        col: "#BF5AF2" }
+            ]
+            function fire(id) {
+                if (!root.bar) return;
+                if (id === "wifi") root.bar.toggleWifi();
+                else if (id === "bt") root.bar.toggleBt();
+                else if (id === "game") root.bar.gamingMode = !root.bar.gamingMode;
+                else if (id === "dnd") root.bar.dnd = !root.bar.dnd;
+                root.bar.playSound("tink", 0.5);
+            }
+
+            Grid {
+                anchors.fill: parent
+                columns: parent.med ? 4 : 2
+                rows: parent.med ? 1 : 2
+                spacing: 8
+                Repeater {
+                    model: parent.parent.items
+                    delegate: Rectangle {
+                        id: tg
+                        required property var modelData
+                        width: (parent.width - (parent.columns - 1) * parent.spacing) / parent.columns
+                        height: (parent.height - (parent.rows - 1) * parent.spacing) / parent.rows
+                        radius: 16
+                        color: modelData.on
+                               ? Qt.rgba(modelData.col.r, modelData.col.g, modelData.col.b, 0.28)
+                               : (ctx && ctx.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06))
+                        border.width: 1
+                        border.color: modelData.on
+                                      ? Qt.rgba(modelData.col.r, modelData.col.g, modelData.col.b, 0.55)
+                                      : (ctx && ctx.dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.08))
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 4
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: 28; height: 28; radius: 14
+                                color: tg.modelData.on ? tg.modelData.col : (ctx && ctx.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.10))
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: tg.modelData.icon
+                                    color: tg.modelData.on ? "white" : (ctx ? ctx.fg : "white")
+                                    font.family: Fonts.forWeight(Font.Bold, root.fam); font.weight: Font.Bold; font.pixelSize: 10
+                                }
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: tg.modelData.label
+                                color: ctx ? ctx.fg : "white"
+                                font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.weight: Font.DemiBold
+                                font.pixelSize: 10.5
+                            }
+                            Text {
+                                visible: large
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: tg.modelData.on ? I18n.tr("On") : I18n.tr("Off")
+                                color: ctx ? ctx.fg2 : "gray"
+                                font.family: root.fam; font.pixelSize: 10
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: tg.parent.parent.fire(tg.modelData.id)
                         }
                     }
                 }
