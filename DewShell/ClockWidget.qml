@@ -21,9 +21,11 @@ Item {
     property string previewTime: "9:41"
     property bool editing: false
 
-    // City label supplied by the widget host.
+    // City label (Cupertino is "CUP" on the Mac): small, bold, grey, a fifth of the way down.
     // Riyadh = RIY, Dubai = DXB, London = LON, New York = NYC.
     property string cityCode: "RIY"
+    property var customCities: []
+    signal configureRequested()
 
     // Liquid Glass inputs shared with Weather / Calendar.
     property bool glassReady: false
@@ -573,12 +575,22 @@ Item {
         }
     }
 
-    readonly property var worldCities: [
+    readonly property var defaultWorldCities: [
         { name: "Cupertino", code: "CUP", tz: "America/Los_Angeles" },
         { name: "Tokyo",     code: "TOK", tz: "Asia/Tokyo" },
         { name: "Sydney",    code: "SYD", tz: "Australia/Sydney" },
         { name: "Paris",     code: "PAR", tz: "Europe/Paris" }
     ]
+    readonly property var worldCities: {
+        if (!customCities || customCities.length === 0) return defaultWorldCities;
+        var out = [];
+        for (var i = 0; i < Math.min(4, customCities.length); i++) {
+            var c = customCities[i];
+            if (!c || !c.name || !c.tz) continue;
+            out.push({ name: c.name, code: c.name.replace(/\s+/g, "").slice(0, 3).toUpperCase(), tz: c.tz });
+        }
+        return out.length > 0 ? out : defaultWorldCities;
+    }
 
     component AnalogDial: Item {
         id: ad
@@ -808,5 +820,12 @@ Item {
                 innerCode: modelData.code
             }
         }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        visible: !w.editing && !w.preview
+        cursorShape: Qt.PointingHandCursor
+        onClicked: w.configureRequested()
     }
 }

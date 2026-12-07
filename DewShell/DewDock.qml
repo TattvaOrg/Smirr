@@ -3009,6 +3009,12 @@ Scope {
                                         else wgPane.wdg.addWidget(addRow.modelData.type, addRow.modelData.styles[addRow.styleIdx][0], sz, "", md);
                                     }
                                 }
+                                SButton {
+                                    t: pal
+                                    visible: addRow.modelData.type === "clock"
+                                    text: I18n.tr("Configure\u2026")
+                                    onClicked: { if (root.hub && root.hub.clock) root.hub.clock.open("world"); }
+                                }
                             }
                         }
                     }
@@ -3046,7 +3052,16 @@ Scope {
                             title: (wgPane.wdg ? (wgPane.wdg.typeNames[wtype] || wtype) : wtype)
                             subtitle: (wgPane.wdg ? (wgPane.wdg.styleNames[wstyle] || wstyle) : wstyle)
                                       + ((wtype === "clock" || wtype === "sysmon") ? ("  \u00B7  " + (wmode === "analog" ? I18n.tr("Analog") : I18n.tr("Digital"))) : "")
-                            SButton { t: pal; text: I18n.tr("Remove"); onClicked: { if (wgPane.wdg) wgPane.wdg.removeWidget(placedRow.wid); } }
+                            Row {
+                                spacing: 8
+                                SButton {
+                                    t: pal
+                                    visible: placedRow.wtype === "clock"
+                                    text: I18n.tr("Configure\u2026")
+                                    onClicked: { if (root.hub && root.hub.clock) root.hub.clock.open("world"); }
+                                }
+                                SButton { t: pal; text: I18n.tr("Remove"); onClicked: { if (wgPane.wdg) wgPane.wdg.removeWidget(placedRow.wid); } }
+                            }
                         }
                     }
                     SRow {

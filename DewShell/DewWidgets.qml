@@ -481,7 +481,7 @@ Scope {
         var r = rev, out = [];
         for (var i = 0; i < wmodel.count; i++) {
             var m = wmodel.get(i);
-            if (m.wtype !== "player" && m.wtype !== "reminders" && m.wtype !== "notes" && m.wtype !== "pomodoro" && m.wtype !== "toggles") continue;
+            if (m.wtype !== "player" && m.wtype !== "reminders" && m.wtype !== "notes" && m.wtype !== "pomodoro" && m.wtype !== "toggles" && m.wtype !== "clock") continue;
             var d = dims(m.wsize);
             out.push([m.wx, m.wy, d[0], d[1]]);
         }
@@ -490,6 +490,8 @@ Scope {
     function pr(i, k) { var r = playerRects[i]; return r ? r[k] : 0; }
     ExtraWidgets { id: extras; host: root }
     readonly property var extrasHost: extras
+    readonly property var clockCities: (hub && hub.clock && hub.clock.cities) ? hub.clock.cities : []
+    function openClockConfig() { if (hub && hub.clock) hub.clock.open("world"); }
 
     // ───────────── lyrics (LRCLIB synced first; Genius plain-text fallback) ─────────────
     property bool lyricsWanted: false

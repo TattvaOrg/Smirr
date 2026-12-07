@@ -1074,23 +1074,30 @@ Scope {
                 text: index + 1; color: cf.ink; font.family: root.fam; font.pixelSize: cf.width * 0.105; font.weight: Font.Medium
             }
         }
-        // hour, minute, second hands
+        // hour, minute, second hands (Apple two-part stem + paddle + hollow orange pin)
         Item {
             anchors.fill: parent
             rotation: (cf.date.getHours() % 12) * 30 + cf.date.getMinutes() * 0.5
-            Rectangle { x: cf.width / 2 - width / 2; y: cf.height * 0.24; width: Math.max(3, cf.width * 0.035); height: cf.height * 0.28; radius: width / 2; color: cf.ink }
+            Rectangle { x: cf.width / 2 - width / 2; y: cf.height * 0.39; width: Math.max(1.4, cf.width * 0.016); height: cf.height * 0.13; radius: width / 2; color: cf.ink }
+            Rectangle { x: cf.width / 2 - width / 2; y: cf.height * 0.24; width: Math.max(3, cf.width * 0.042); height: cf.height * 0.19; radius: width / 2; color: cf.ink }
         }
         Item {
             anchors.fill: parent
             rotation: cf.date.getMinutes() * 6 + cf.date.getSeconds() * 0.1
-            Rectangle { x: cf.width / 2 - width / 2; y: cf.height * 0.1; width: Math.max(2, cf.width * 0.025); height: cf.height * 0.42; radius: width / 2; color: cf.ink }
+            Rectangle { x: cf.width / 2 - width / 2; y: cf.height * 0.39; width: Math.max(1.2, cf.width * 0.014); height: cf.height * 0.13; radius: width / 2; color: cf.ink }
+            Rectangle { x: cf.width / 2 - width / 2; y: cf.height * 0.10; width: Math.max(2.2, cf.width * 0.032); height: cf.height * 0.32; radius: width / 2; color: cf.ink }
         }
         Item {
             anchors.fill: parent
             visible: cf.seconds
             rotation: cf.date.getSeconds() * 6
-            Rectangle { x: cf.width / 2 - width / 2; y: cf.height * 0.08; width: Math.max(1, cf.width * 0.01); height: cf.height * 0.52; color: root.orange }
+            Rectangle { x: cf.width / 2 - width / 2; y: cf.height * 0.07; width: Math.max(1, cf.width * 0.013); height: cf.height * 0.53; radius: width / 2; color: root.orange }
         }
-        Rectangle { anchors.centerIn: parent; width: cf.width * 0.05; height: width; radius: width / 2; color: root.orange }
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.max(4, cf.width * 0.068); height: width; radius: width / 2
+            color: root.orange
+            Rectangle { anchors.centerIn: parent; width: parent.width * 0.48; height: width; radius: width / 2; color: cf.face }
+        }
     }
 }
