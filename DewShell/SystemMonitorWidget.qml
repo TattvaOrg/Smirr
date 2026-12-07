@@ -54,6 +54,7 @@ Item {
 
     readonly property bool isSmall: size === "small"
     readonly property bool isMedium: size === "medium"
+    readonly property bool isTall2: size === "tall2"
     readonly property bool isWide3: size === "wide3"
     readonly property bool isTall3: size === "tall3"
     readonly property bool isLarge: size === "large"
@@ -61,8 +62,8 @@ Item {
     readonly property real radiusPx: 28 * s
     readonly property bool glassOn: style === "liquid" && glassReady && !preview && wallUrl != ""
 
-    width: (isSmall ? 185 : (isMedium ? 395 : (isWide3 ? 605 : (isTall3 ? 185 : 375)))) * scaleF
-    height: (isLarge ? 385 : (isTall3 ? 589 : 185)) * scaleF
+    width: (isSmall || isTall2 || isTall3 ? 185 : (isMedium ? 395 : (isWide3 ? 605 : 375))) * scaleF
+    height: (isLarge || isTall2 ? 385 : (isTall3 ? 589 : 185)) * scaleF
 
     readonly property bool dark: darkGlass
     readonly property color fg: dark ? Qt.rgba(1, 1, 1, 0.96) : Qt.rgba(0, 0, 0, 0.86)
@@ -503,6 +504,40 @@ Item {
         Rectangle { width: 1; height: parent.height - 32 * w.scaleF; anchors.verticalCenter: parent.verticalCenter; color: w.line }
         RingGauge {
             width: (parent.width - 1) / 2; height: parent.height
+            pct: w.ramPct; label: "RAM"
+            sub: w.ramUsed + " / " + w.ramTotal
+            ringColor: "#30D158"; ringSize: 78 * w.scaleF
+        }
+    }
+
+    // 2b. Tall2 (1x2 Column): CPU / RAM (2 cells in column)
+    Column {
+        anchors.fill: parent
+        visible: w.isTall2 && !w.isAnalog
+        DigitalCell {
+            width: parent.width; height: (parent.height - 1) / 2
+            header: "CPU"; bigValue: w.cpuPct + "%"
+            subLabel: w.cpuTemp >= 0 ? ("CPU Load · " + w.cpuTemp + "°C") : "CPU Load"
+        }
+        Rectangle { height: 1; width: parent.width - 32 * w.scaleF; anchors.horizontalCenter: parent.horizontalCenter; color: w.line }
+        DigitalCell {
+            width: parent.width; height: (parent.height - 1) / 2
+            header: "RAM"; bigValue: w.ramPct + "%"
+            subLabel: w.ramUsed + " / " + w.ramTotal
+        }
+    }
+    Column {
+        anchors.fill: parent
+        visible: w.isTall2 && w.isAnalog
+        RingGauge {
+            width: parent.width; height: (parent.height - 1) / 2
+            pct: w.cpuPct; label: "CPU"
+            sub: w.cpuTemp >= 0 ? (w.cpuTemp + "°C") : ""
+            ringColor: w.accent; ringSize: 78 * w.scaleF
+        }
+        Rectangle { height: 1; width: parent.width - 32 * w.scaleF; anchors.horizontalCenter: parent.horizontalCenter; color: w.line }
+        RingGauge {
+            width: parent.width; height: (parent.height - 1) / 2
             pct: w.ramPct; label: "RAM"
             sub: w.ramUsed + " / " + w.ramTotal
             ringColor: "#30D158"; ringSize: 78 * w.scaleF
