@@ -57,10 +57,13 @@ Scope {
     property int rev: 0                    // bumped on every change to the list, so Settings bindings can re-evaluate count()
 
     readonly property var styleNames: ({ liquid: "Liquid Glass", normal: "Normal", light: "Light", dark: "Dark" })
-    readonly property var typeNames: ({ weather: "Weather", calendar: "Calendar", clock: "Clock", player: "Player", image: "Image" })
-    readonly property var sizeNames: ({ small: "Small", medium: "Medium", large: "Large" })
+    readonly property var typeNames: ({ weather: "Weather", calendar: "Calendar", clock: "Clock", player: "Player", image: "Image", sysmon: "System Monitor" })
+    readonly property var sizeNames: ({ small: "Small", medium: "Medium", wide3: "3\u00d71 Row", tall3: "1\u00d73 Col", large: "Large" })
     function dims(size) {
-        var b = size === "large" ? [375, 385] : (size === "medium" ? [395, 185] : [185, 185]);
+        var b = size === "large" ? [375, 385]
+              : (size === "medium" ? [395, 185]
+              : (size === "wide3" ? [605, 185]
+              : (size === "tall3" ? [185, 589] : [185, 185])));
         return [Math.round(b[0] * widgetScale), Math.round(b[1] * widgetScale)];
     }
     // Size of the Player's contents (art, text, buttons) relative to the original design. The card itself fills the
@@ -87,7 +90,13 @@ Scope {
         return { cols: cols, rows: rows, left: gridLeft + Math.floor(spareW / 2), top: gridTop,
                  pitchX: gridCell + gridGapX, pitchY: gridCell + gridGapY };
     }
-    function spans(size) { return size === "large" ? [2, 2] : (size === "medium" ? [2, 1] : [1, 1]); }
+    function spans(size) {
+        if (size === "large") return [2, 2];
+        if (size === "medium") return [2, 1];
+        if (size === "wide3") return [3, 1];
+        if (size === "tall3") return [1, 3];
+        return [1, 1];
+    }
 
     function recount() {
         var l = false;
@@ -227,8 +236,9 @@ Scope {
             && x + d[0] <= ss[0] - gridRight && y + d[1] <= ss[1] - gridBottom
             && !overlaps(x, y, d, skipId);
     }
-    function sizeForDrag(id, x, y, wantCols, wantRows, current) {
-        var best = current, bd = Infinity, names = ["small", "medium", "large"];
+    function sizeForDrag(id, x, y, wantCols, wantRows, current, wtype) {
+        var best = current, bd = Infinity;
+        var names = (wtype === "sysmon") ? ["small", "medium", "wide3", "tall3", "large"] : ["small", "medium", "large"];
         for (var i = 0; i < names.length; i++) {
             var sp = spans(names[i]);
             if (names[i] !== current && !fitsAt(x, y, names[i], id)) continue;
@@ -327,12 +337,12 @@ Scope {
             wmodel.clear();
             for (var i = 0; i < o.widgets.length; i++) {
                 var w = o.widgets[i];
-                if (!w || (w.type !== "weather" && w.type !== "calendar" && w.type !== "clock" && w.type !== "player" && w.type !== "image")) continue;
+                if (!w || (w.type !== "weather" && w.type !== "calendar" && w.type !== "clock" && w.type !== "player" && w.type !== "image" && w.type !== "sysmon")) continue;
                 wmodel.append({ wid: String(w.id || ("w" + i)), wtype: w.type,
                                 wstyle: w.type === "image" ? "normal" : (w.type === "clock" || w.type === "player")
                                     ? ((w.style === "light" || w.style === "dark") ? w.style : "liquid")
                                     : (w.style === "normal" ? "normal" : "liquid"),
-                                wsize: (w.size === "medium" || w.size === "large") ? w.size : "small",
+                                wsize: (w.size === "medium" || w.size === "large" || w.size === "wide3" || w.size === "tall3") ? w.size : "small",
                                 wmode: (w.mode === "light" || w.mode === "dark") ? w.mode : "auto",
                                 wsrc: typeof w.src === "string" ? w.src : "",
                                 wx: Number(w.x) || 0, wy: Number(w.y) || 0 });
@@ -341,6 +351,92 @@ Scope {
         normalizePositions();
         recount();
     }
+    // ── System Monitor data (polled only when a sysmon widget is on the desktop) ──
+    readonly property bool sysmonActive: rev >= 0 && count("sysmon") > 0
+    property int sysCpuPct: 0
+    property int sysCpuTemp: -1
+    property int sysRamPct: 0
+    property string sysRamUsed: "0G"
+    property string sysRamTotal: "0G"
+    property int sysDiskPct: 0
+    property string sysDiskUsed: "0G"
+    property string sysDiskTotal: "0G"
+    property string sysNetDown: "0 B/s"
+    property string sysNetUp: "0 B/s"
+    property string sysUptime: "—"
+    property real _prevCpuTotal: 0
+    property real _prevCpuIdle: 0
+    property real _prevNetRx: 0
+    property real _prevNetTx: 0
+    property real _prevNetMs: 0
+
+    function _fmtBytes(b) {
+        if (b >= 1024 * 1024 * 1024) return (b / (1024 * 1024 * 1024)).toFixed(1) + "G";
+        if (b >= 1024 * 1024) return Math.round(b / (1024 * 1024)) + "M";
+        if (b >= 1024) return Math.round(b / 1024) + "K";
+        return Math.round(b) + "B";
+    }
+    function _fmtSpeed(bps) {
+        if (bps >= 1024 * 1024) return (bps / (1024 * 1024)).toFixed(1) + " MB/s";
+        if (bps >= 1024) return Math.round(bps / 1024) + " KB/s";
+        return Math.round(bps) + " B/s";
+    }
+
+    Process {
+        id: sysmonProc
+        running: root.sysmonActive
+        command: ["sh", "-c",
+            "awk '/^cpu /{t=$2+$3+$4+$5+$6+$7+$8; i=$5+$6; print \"CPU\",t,i; exit}' /proc/stat; "
+            + "awk '/MemTotal:/{tot=$2} /MemAvailable:/{av=$2} END{if(tot>0) print \"MEM\",tot*1024,(tot-av)*1024}' /proc/meminfo; "
+            + "df -B1 / | awk 'NR==2{print \"DSK\",$2,$3}'; "
+            + "awk 'NR>2 && $1!~/^lo:/{rx+=$2; tx+=$10} END{print \"NET\",rx+0,tx+0}' /proc/net/dev; "
+            + "awk '{s=int($1); d=int(s/86400); h=int((s%86400)/3600); m=int((s%3600)/60); if(d>0) printf \"UP %dd %dh\\n\",d,h; else if(h>0) printf \"UP %dh %dm\\n\",h,m; else printf \"UP %dm\\n\",m}' /proc/uptime; "
+            + "t=-1; for z in /sys/class/thermal/thermal_zone*/temp; do [ -r \"$z\" ] || continue; v=$(cat \"$z\" 2>/dev/null); if [ -n \"$v\" ] && [ \"$v\" -gt 1000 ] 2>/dev/null; then t=$((v/1000)); break; fi; done; echo \"TMP $t\""]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var now = Date.now(), lines = text.split("\n");
+                for (var i = 0; i < lines.length; i++) {
+                    var p = lines[i].trim().split(/\s+/);
+                    if (p[0] === "CPU" && p.length >= 3) {
+                        var tot = Number(p[1]), idl = Number(p[2]);
+                        if (root._prevCpuTotal > 0 && tot > root._prevCpuTotal) {
+                            var dt = tot - root._prevCpuTotal, di = idl - root._prevCpuIdle;
+                            root.sysCpuPct = Math.max(0, Math.min(100, Math.round((1 - di / dt) * 100)));
+                        }
+                        root._prevCpuTotal = tot; root._prevCpuIdle = idl;
+                    } else if (p[0] === "MEM" && p.length >= 3) {
+                        var mt = Number(p[1]), mu = Number(p[2]);
+                        if (mt > 0) {
+                            root.sysRamPct = Math.max(0, Math.min(100, Math.round(mu / mt * 100)));
+                            root.sysRamUsed = root._fmtBytes(mu);
+                            root.sysRamTotal = root._fmtBytes(mt);
+                        }
+                    } else if (p[0] === "DSK" && p.length >= 3) {
+                        var dtot = Number(p[1]), duse = Number(p[2]);
+                        if (dtot > 0) {
+                            root.sysDiskPct = Math.max(0, Math.min(100, Math.round(duse / dtot * 100)));
+                            root.sysDiskUsed = root._fmtBytes(duse);
+                            root.sysDiskTotal = root._fmtBytes(dtot);
+                        }
+                    } else if (p[0] === "NET" && p.length >= 3) {
+                        var rx = Number(p[1]), tx = Number(p[2]);
+                        if (root._prevNetMs > 0 && now > root._prevNetMs) {
+                            var sec = (now - root._prevNetMs) / 1000;
+                            root.sysNetDown = root._fmtSpeed(Math.max(0, (rx - root._prevNetRx) / sec));
+                            root.sysNetUp = root._fmtSpeed(Math.max(0, (tx - root._prevNetTx) / sec));
+                        }
+                        root._prevNetRx = rx; root._prevNetTx = tx; root._prevNetMs = now;
+                    } else if (p[0] === "UP" && p.length >= 2) {
+                        root.sysUptime = p.slice(1).join(" ");
+                    } else if (p[0] === "TMP" && p.length >= 2) {
+                        root.sysCpuTemp = parseInt(p[1], 10);
+                    }
+                }
+            }
+        }
+    }
+    Timer { interval: 2000; repeat: true; running: root.sysmonActive; onTriggered: if (!sysmonProc.running) sysmonProc.running = true }
+
     Process { command: ["mkdir", "-p", root.configDir]; running: true }
     FileView {
         id: store
@@ -856,11 +952,13 @@ Scope {
                                 if (!armed) { p0x = x; p0y = y; armed = true; return; }
                                 var w = Math.max(0, w0 + (x - p0x)), h = Math.max(0, h0 + (y - p0y));
                                 // real time: the widget's frame tracks the pointer between the Small and the Large size
-                                var smallD = root.dims("small"), largeD = root.dims("large");
-                                ww.liveW = Math.max(smallD[0], Math.min(largeD[0], w));
-                                ww.liveH = Math.max(smallD[1], Math.min(largeD[1], h));
+                                var smallD = root.dims("small");
+                                var maxWD = root.dims(ww.wtype === "sysmon" ? "wide3" : "large");
+                                var maxHD = root.dims(ww.wtype === "sysmon" ? "tall3" : "large");
+                                ww.liveW = Math.max(smallD[0], Math.min(maxWD[0], w));
+                                ww.liveH = Math.max(smallD[1], Math.min(maxHD[1], h));
                                 var gx = root.gridCell + root.gridGapX, gy = root.gridCell + root.gridGapY;
-                                var next = root.sizeForDrag(ww.wid, ww.wx, ww.wy, (w + root.gridGapX) / gx, (h + root.gridGapY) / gy, ww.wsize);
+                                var next = root.sizeForDrag(ww.wid, ww.wx, ww.wy, (w + root.gridGapX) / gx, (h + root.gridGapY) / gy, ww.wsize, ww.wtype);
                                 if (next !== ww.wsize) root.setSizeInPlace(ww.wid, next);
                             }
                             onDragEnded: { armed = false; ww.settling = true; settleT.restart(); ww.liveW = -1; ww.liveH = -1; }
