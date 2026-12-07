@@ -86,6 +86,7 @@ Item {
             ClockWidget {
                 scaleF: host.widgetScale
                 style: wstyle
+                mode: (v.wmode === "analog" || v.wmode === "digital") ? v.wmode : "digital"
                 size: wsize
                 fam: host.fontFamily
                 boldFam: host.boldFontFamily
@@ -184,6 +185,7 @@ Item {
             SystemMonitorWidget {
                 scaleF: host.widgetScale
                 style: wstyle
+                mode: (v.wmode === "analog" || v.wmode === "digital") ? v.wmode : "digital"
                 size: wsize
                 fam: host.fontFamily
                 screenX: v.sx; screenY: v.sy
