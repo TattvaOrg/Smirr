@@ -491,6 +491,7 @@ Scope {
     ExtraWidgets { id: extras; host: root }
     readonly property var extrasHost: extras
     readonly property var clockCities: (hub && hub.clock && hub.clock.cities) ? hub.clock.cities : []
+    readonly property var clockTzOff: (hub && hub.clock && hub.clock.tzOff) ? hub.clock.tzOff : ({})
     function openClockConfig() { if (hub && hub.clock) hub.clock.open("world"); }
 
     // ───────────── lyrics (LRCLIB synced first; Genius plain-text fallback) ─────────────

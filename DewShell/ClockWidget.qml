@@ -25,6 +25,7 @@ Item {
     // Riyadh = RIY, Dubai = DXB, London = LON, New York = NYC.
     property string cityCode: "RIY"
     property var customCities: []
+    property var tzOffsets: ({})
     signal configureRequested()
 
     // Liquid Glass inputs shared with Weather / Calendar.
@@ -558,36 +559,36 @@ Item {
         }
     }
 
+    readonly property var fallbackTzOff: ({
+        "Pacific/Honolulu": -600, "America/Anchorage": -540, "America/Los_Angeles": -480, "America/Vancouver": -480,
+        "America/Denver": -420, "America/Chicago": -360, "America/Mexico_City": -360, "America/New_York": -300,
+        "America/Toronto": -300, "America/Sao_Paulo": -180, "America/Argentina/Buenos_Aires": -180,
+        "Europe/London": 0, "Europe/Dublin": 0, "Europe/Lisbon": 0, "Africa/Lagos": 60,
+        "Europe/Paris": 60, "Europe/Berlin": 60, "Europe/Madrid": 60, "Europe/Rome": 60,
+        "Europe/Amsterdam": 60, "Europe/Vienna": 60, "Europe/Zurich": 60, "Europe/Stockholm": 60,
+        "Africa/Cairo": 120, "Africa/Johannesburg": 120, "Europe/Athens": 120,
+        "Europe/Moscow": 180, "Europe/Istanbul": 180, "Asia/Riyadh": 180, "Asia/Qatar": 180,
+        "Asia/Kuwait": 180, "Africa/Nairobi": 180, "Asia/Tehran": 210, "Asia/Dubai": 240,
+        "Asia/Karachi": 300, "Asia/Kolkata": 330, "Asia/Bangkok": 420, "Asia/Jakarta": 420,
+        "Asia/Shanghai": 480, "Asia/Hong_Kong": 480, "Asia/Singapore": 480, "Asia/Manila": 480,
+        "Asia/Tokyo": 540, "Asia/Seoul": 540, "Australia/Sydney": 660, "Pacific/Auckland": 780
+    })
+
     // ── Analog & World Clock mode (matches the macOS World Clock widget) ──
     function tzParts(tz) {
-        try {
-            var parts = new Intl.DateTimeFormat("en-GB", {
-                timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit",
-                year: "numeric", month: "2-digit", day: "2-digit", hour12: false
-            }).formatToParts(w.now);
-            var h = 0, m = 0, s = 0, yr = 0, mo = 0, dy = 0;
-            for (var i = 0; i < parts.length; i++) {
-                if (parts[i].type === "hour") h = parseInt(parts[i].value, 10) % 24;
-                else if (parts[i].type === "minute") m = parseInt(parts[i].value, 10);
-                else if (parts[i].type === "second") s = parseInt(parts[i].value, 10);
-                else if (parts[i].type === "year") yr = parseInt(parts[i].value, 10);
-                else if (parts[i].type === "month") mo = parseInt(parts[i].value, 10);
-                else if (parts[i].type === "day") dy = parseInt(parts[i].value, 10);
-            }
-            var locKey = w.now.getFullYear() * 10000 + (w.now.getMonth() + 1) * 100 + w.now.getDate();
-            var tzKey = yr * 10000 + mo * 100 + dy;
-            var dayLbl = tzKey > locKey ? "Tomorrow" : (tzKey < locKey ? "Yesterday" : "Today");
-            var diffMin = Math.round(((Date.UTC(yr, mo - 1, dy, h, m) - Date.UTC(w.now.getFullYear(), w.now.getMonth(), w.now.getDate(), w.now.getHours(), w.now.getMinutes())) / 60000));
-            var sign = diffMin >= 0 ? "+" : "-";
-            var absM = Math.abs(diffMin), dh = Math.floor(absM / 60), dm = absM % 60;
-            var offLbl = diffMin === 0 ? "0HRS" : (dm === 0 ? (sign + dh + "HRS") : (sign + dh + ":" + ("0" + dm).slice(-2)));
-            return { h: h, m: m, s: s, isDay: h >= 6 && h < 18, dayLbl: dayLbl, offLbl: offLbl,
-                     str: ("0" + h).slice(-2) + ":" + ("0" + m).slice(-2) };
-        } catch (e) {
-            var lh = w.now.getHours(), lm = w.now.getMinutes(), ls = w.now.getSeconds();
-            return { h: lh, m: lm, s: ls, isDay: lh >= 6 && lh < 18, dayLbl: "Today", offLbl: "0HRS",
-                     str: ("0" + lh).slice(-2) + ":" + ("0" + lm).slice(-2) };
-        }
+        var localOff = -w.now.getTimezoneOffset();
+        var off = (w.tzOffsets && w.tzOffsets[tz] !== undefined) ? w.tzOffsets[tz]
+                : (fallbackTzOff[tz] !== undefined ? fallbackTzOff[tz] : localOff);
+        var c = new Date(w.now.getTime() + (off - localOff) * 60000);
+        var h = c.getHours(), m = c.getMinutes(), s = c.getSeconds();
+        var dd = Math.round((new Date(c.getFullYear(), c.getMonth(), c.getDate()) - new Date(w.now.getFullYear(), w.now.getMonth(), w.now.getDate())) / 86400000);
+        var dayLbl = dd > 0 ? "Tomorrow" : (dd < 0 ? "Yesterday" : "Today");
+        var diffMin = off - localOff;
+        var sign = diffMin >= 0 ? "+" : "-";
+        var absM = Math.abs(diffMin), dh = Math.floor(absM / 60), dm = absM % 60;
+        var offLbl = diffMin === 0 ? "0HRS" : (dm === 0 ? (sign + dh + (dh === 1 ? "HR" : "HRS")) : (sign + dh + ":" + ("0" + dm).slice(-2)));
+        return { h: h, m: m, s: s, isDay: h >= 6 && h < 18, dayLbl: dayLbl, offLbl: offLbl,
+                 str: ("0" + h).slice(-2) + ":" + ("0" + m).slice(-2) };
     }
 
     readonly property var defaultWorldCities: [
