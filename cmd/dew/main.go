@@ -607,6 +607,8 @@ func main() {
 			pj = os.Args[3]
 		}
 		os.Exit(cmdJSONMerge(fp, pj))
+	case "save-config":
+		os.Exit(cmdSaveConfig(os.Args[2:]))
 	case "set-login-wallpaper":
 		wp := ""
 		if len(os.Args) > 2 {

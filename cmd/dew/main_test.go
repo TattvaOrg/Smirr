@@ -76,6 +76,51 @@ func TestJSONMerge(t *testing.T) {
 	}
 }
 
+func TestSaveConfigBundle(t *testing.T) {
+	dir := t.TempDir()
+	replacePath := filepath.Join(dir, "nested", "dewdock", "settings.json")
+	mergePath := filepath.Join(dir, "nested", "dewlock", "settings.json")
+
+	if err := os.MkdirAll(filepath.Dir(mergePath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mergePath, []byte(`{"existing": "keep", "mediaSlot": "top"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	payload := `{"files":[` +
+		`{"path":"` + replacePath + `","data":{"darkMode":true,"accent":"#0a84ff"},"merge":false},` +
+		`{"path":"` + mergePath + `","data":{"mediaSlot":"bottom"},"merge":true}` +
+		`]}`
+	if code := cmdSaveConfig([]string{payload}); code != 0 {
+		t.Fatalf("cmdSaveConfig() = %d, want 0", code)
+	}
+
+	gotReplace, err := os.ReadFile(replacePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sub := range []string{`"darkMode": true`, `"accent": "#0a84ff"`} {
+		if !contains(string(gotReplace), sub) {
+			t.Fatalf("replace file %q missing %q", string(gotReplace), sub)
+		}
+	}
+
+	gotMerge, err := os.ReadFile(mergePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sub := range []string{`"existing": "keep"`, `"mediaSlot": "bottom"`} {
+		if !contains(string(gotMerge), sub) {
+			t.Fatalf("merge file %q missing %q", string(gotMerge), sub)
+		}
+	}
+
+	if code := cmdSaveConfig([]string{`{"files":[{"path":"` + replacePath + `","data":`}); code == 0 {
+		t.Fatalf("expected non-zero exit code for invalid JSON")
+	}
+}
+
 func TestTrackIDAndCleanTitle(t *testing.T) {
 	if got := getTrackID("spotify:track:4uLU6hMCjMI75M1A2tKUQC"); got != "4uLU6hMCjMI75M1A2tKUQC" {
 		t.Fatalf("getTrackID colon = %q", got)

@@ -317,7 +317,9 @@ Scope {
     }
 
     // ───────────── persistence ─────────────
-    function scheduleSave() { if (ready) saveTimer.restart(); }
+    property int settingsRev: 0
+    function scheduleSave() { if (ready) { settingsRev++; saveTimer.restart(); } }
+    function stopPendingSave() { saveTimer.stop(); }
     onTempUnitChanged: { scheduleSave(); refreshSoon(); }
     onLocModeChanged: { scheduleSave(); refreshSoon(); }
     onCityNameChanged: { scheduleSave(); refreshSoon(); }
@@ -325,13 +327,16 @@ Scope {
     // after the slider settles, snap every widget onto the new grid
     Timer { id: rescaleTimer; interval: 300; onTriggered: { root.normalizePositions(); root.recount(); root.scheduleSave(); } }
 
-    function saveSettings() {
+    function buildSettingsObj() {
         var list = [];
         for (var i = 0; i < wmodel.count; i++) {
             var m = wmodel.get(i);
             list.push({ id: m.wid, type: m.wtype, style: m.wstyle, size: m.wsize, mode: m.wmode || "auto", src: m.wsrc || "", x: m.wx, y: m.wy });
         }
-        store.setText(JSON.stringify({ tempUnit: tempUnit, locMode: locMode, cityName: cityName, widgetScale: widgetScale, widgets: list }, null, 2));
+        return { tempUnit: tempUnit, locMode: locMode, cityName: cityName, widgetScale: widgetScale, widgets: list };
+    }
+    function saveSettings() {
+        store.setText(JSON.stringify(buildSettingsObj(), null, 2));
     }
     function applySettings(o) {
         if (!o || typeof o !== "object") return;
