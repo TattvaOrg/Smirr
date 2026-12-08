@@ -20,9 +20,10 @@ jobs:
   test-and-build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.head_ref || github.ref_name }}
+      - name: Checkout repository
+        run: |
+          REF="${{ github.head_ref || github.ref_name }}"
+          git clone --depth=1 --branch "$REF" "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" .
 
       - uses: actions/setup-go@v5
         with:
