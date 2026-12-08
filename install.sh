@@ -280,19 +280,12 @@ UNIT
 }
 
 # ───────────────────────── uninstall ─────────────────────────
-remove_hypr_blocks() {
-    local f
-    for f in "$HYPR_DIR/hyprland.lua"; do
-        [ -f "$f" ] && grep -qF -- "$MARK_BEGIN" "$f" && { sedi "\|$MARK_BEGIN|,\|$MARK_END|d" "$f"; ok "removed the DewShell block from $f"; }
+remove_niri_include() {
+    local cfg_root="${XDG_CONFIG_HOME:-$HOME/.config}" d
+    for d in "$cfg_root/niri" "$cfg_root/lniri"; do
+        [ -f "$d/config.kdl" ] && grep -qF 'dew.kdl' "$d/config.kdl" && sedi '/dew\.kdl/d' "$d/config.kdl"
+        rm -f "$d/dew.kdl"
     done
-    f="$HYPR_DIR/dew.lua"
-    if [ -f "$f" ] && grep -qF -- "$DEWLUA_BEGIN" "$f"; then
-        if [ -f "$f.dew-backup" ]; then mv -f "$f.dew-backup" "$f"; else rm -f "$f"; fi
-        ok "removed the generated DewShell module from $f"
-    fi
-    f="$HYPR_DIR/hyprland.conf"
-    [ -f "$f" ] && grep -qF -- "$CONF_BEGIN" "$f" && { sedi "\|$CONF_BEGIN|,\|$CONF_END|d" "$f"; ok "removed the DewShell block from $f"; }
-    return 0
 }
 
 do_uninstall() {
@@ -308,7 +301,7 @@ do_uninstall() {
         mv "$LOCK_DEST" "$BACKUP_DIR/$ts/$LOCK_NAME"; ok "moved $LOCK_DEST to $BACKUP_DIR/$ts/"
     fi
     remove_auto_update quiet
-    remove_hypr_blocks
+    remove_niri_include
     if [ -f "$GREETER_SYS/shell.qml" ]; then
         warn "the login screen is still set up: run  dew-install --remove-login-screen  first if you want your old login screen back"
     fi
@@ -317,7 +310,6 @@ do_uninstall() {
     rm -f "$LINK_DIR/dew-update" "$LINK_DIR/dew-start" "$BIN_DIR/dew-update" "$BIN_DIR/dew-start" "$STATE_DIR/state.env"
     ok "removed the update and start tools"
     say "Your settings were kept (~/.config/dewbar, dewdock, dew, dewwidgets). The helper tree stays in $HYPR_DEW_DIR (remove it by hand if you like)."
-    say "If you added them yourself, remove the DewShell autostart and the DewLock lock keybind from your Hyprland config."
     exit 0
 }
 [ "$UNINSTALL" = 1 ] && do_uninstall
@@ -325,8 +317,7 @@ do_uninstall() {
 # ───────────────────────── dependencies ─────────────────────────
 # command:arch-package:what-for   (a check by command name; package names are Arch names, translated per distro below)
 REQUIRED=(
-    "qs:quickshell:the shell runtime (needs the Hyprland, Screencopy, PipeWire, UPower, Mpris and Notifications modules)"
-    "hyprctl:hyprland:the compositor (0.55+ with a Lua config)"
+    "qs:quickshell:the shell runtime (needs the Screencopy, PipeWire, UPower, Mpris and Notifications modules)"
     "curl:curl:weather, update checks, downloads"
     "tar:tar:unpacking downloads"
     "xdg-open:xdg-utils:opening files and links"
@@ -341,7 +332,6 @@ OPTIONAL=(
     "grim:grim:screenshots"
     "slurp:slurp:screenshot region picker"
     "wf-recorder:wf-recorder:screen recording"
-    "hyprpicker:hyprpicker:color picker"
     "nmcli:networkmanager:Wi-Fi in Control Center"
     "bluetoothctl:bluez-utils:Bluetooth (also needs the bluetooth service, enabled below)"
     "rfkill:util-linux:Bluetooth / Airplane Mode (unblocking the adapter)"
@@ -349,7 +339,6 @@ OPTIONAL=(
     "playerctl:playerctl:media keys (play / pause / next / previous)"
     "powerprofilesctl:power-profiles-daemon:power profiles / Game Mode"
     "inotifywait:inotify-tools:live wallpaper watching, Trash watching"
-    "hyprsunset:hyprsunset:Night Shift"
     "notify-send:libnotify:notifications from scripts, update notices"
     "awww:awww:setting the wallpaper"
     "mpvpaper:mpvpaper:animated (video) wallpapers"
@@ -361,7 +350,6 @@ OPTIONAL=(
     "jq:jq:wallpaper helpers (reading the dock / shell settings)"
     "python3:python:UI sound generation and AirDrop"
     "kitty:kitty:the default terminal"
-    "hypridle:hypridle:lock on idle (optional)"
     "wtype:wtype:menu bar keyboard shortcuts in browsers and apps"
 )
 # libraries / fonts / packages without a command to test: arch-package:what-for   (a|b = first one the repositories have)
@@ -377,12 +365,10 @@ LIBS=(
     "noto-fonts-emoji:emoji font"
     "papirus-icon-theme:an icon theme for app icons"
     "mesa:OpenGL drivers (Qt Quick draws with OpenGL; needed on every GPU)"
-    "xdg-desktop-portal-hyprland:screen sharing and screenshots through portals"
+    "xdg-desktop-portal-gtk:screen sharing and screenshots through portals"
     "polkit:privilege prompts"
 )
-LIBS_LOCK=(
-    "hyprlock:the PAM stack DewLock checks passwords with (/etc/pam.d/hyprlock)"
-)
+LIBS_LOCK=()
 
 PM=""            # pacman | dnf | apt
 SUDO=""
@@ -577,7 +563,7 @@ QML_MODULES=(
     "QtQuick/Shapes:qt6-declarative"
     "Quickshell/Io:quickshell"
     "Quickshell/Wayland:quickshell"
-    "Quickshell/Hyprland:quickshell"
+    "Quickshell:quickshell"
     "Quickshell/Services/UPower:quickshell"
     "Quickshell/Services/Mpris:quickshell"
     "Quickshell/Services/Pipewire:quickshell"
@@ -721,7 +707,7 @@ check_deps() {
     if [ "${#MANUAL_LIST[@]}" -gt 0 ]; then
         warn "still missing, install by hand: ${MANUAL_LIST[*]}"
     fi
-    check_hyprland_version
+    check_niri_version
     ensure_mpvpaper
 
     # the QML modules the shell imports: one missing module stops the whole shell from loading
@@ -749,21 +735,16 @@ check_deps() {
     return 0
 }
 
-# DewShell needs Hyprland 0.55+ (Lua config) or Niri. Only a warning: the version can be unreadable outside a session.
-check_hyprland_version() {
-    if [ -n "${NIRI_SOCKET:-}" ] || [ "${XDG_CURRENT_DESKTOP:-}" = "niri" ]; then
-        ok "Niri session detected"
+# DewShell targets Niri / lniri.
+check_niri_version() {
+    if [ -n "${NIRI_SOCKET:-}" ] || [ "${XDG_CURRENT_DESKTOP:-}" = "niri" ] || [ "${XDG_CURRENT_DESKTOP:-}" = "lniri" ]; then
+        ok "Niri / lniri session detected"
         return 0
     fi
-    local v="" maj min
-    if have hyprctl; then v=$(hyprctl version 2>/dev/null | grep -oE 'v?[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n1 || true); fi
-    [ -n "$v" ] || { have Hyprland && v=$(Hyprland --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n1 || true); }
-    [ -n "$v" ] || return 0
-    v="${v#v}"; maj="${v%%.*}"; min="${v#*.}"; min="${min%%.*}"
-    if [ "$maj" -eq 0 ] 2>/dev/null && [ "$min" -lt 55 ] 2>/dev/null; then
-        warn "Hyprland $v found: DewShell needs 0.55 or newer (Lua config). Window actions, Alt+Tab focus and the Settings window need it."
+    if have niri || have lniri; then
+        ok "Niri / lniri installed"
     else
-        ok "Hyprland $v"
+        warn "niri / lniri not found in PATH: DewShell is configured for Niri / lniri."
     fi
 }
 
@@ -987,9 +968,9 @@ stop_conflicts() {
             warn "$d keeps the notification service: DewShell cannot show notifications until it is stopped (systemctl --user disable --now $d)"
         fi
     done
-    for d in waybar hyprpanel; do
+    for d in waybar; do
         pgrep -x "$d" >/dev/null 2>&1 || continue
-        warn "$d is running: DewShell has its own menu bar, they overlap. Remove $d from your Hyprland autostart."
+        warn "$d is running: DewShell has its own menu bar, they overlap. Remove $d from your Niri autostart."
         if confirm "Quit $d for this session now?" n; then pkill -x "$d" >/dev/null 2>&1 || true; fi
     done
     return 0
@@ -1041,18 +1022,15 @@ run_doctor() {
 
     # session
     have qs && d_ok "quickshell: $(qs --version 2>/dev/null | head -n1)" || d_bad "quickshell (qs) is not installed"
-    check_hyprland_version
-    if [ -f "$HYPR_DIR/hyprland.lua" ]; then
-        if autostart_present "$HYPR_DIR/hyprland.lua"; then d_ok "autostart is in hyprland.lua"
-        else d_bad "hyprland.lua does not start DewShell: run  bash install.sh  to add the autostart"; fi
-        if [ -f "$HYPR_DIR/hyprland.conf" ] && grep -q 'exec-once.*\(dew\|DewShell\)' "$HYPR_DIR/hyprland.conf"; then
-            warn "hyprland.conf also has a DewShell line, but Hyprland reads hyprland.lua and ignores it"; fi
-    elif [ -f "$HYPR_DIR/hyprland.conf" ]; then
-        if autostart_present "$HYPR_DIR/hyprland.conf"; then d_ok "autostart is in hyprland.conf"
-        else d_bad "hyprland.conf does not start DewShell: run  bash install.sh  to add the autostart"; fi
-    else
-        d_bad "no Hyprland config found in $HYPR_DIR"
-    fi
+    check_niri_version
+    local cfg_root="${XDG_CONFIG_HOME:-$HOME/.config}" niri_found=0 d
+    for d in "$cfg_root/niri" "$cfg_root/lniri"; do
+        [ -f "$d/config.kdl" ] || continue
+        niri_found=1
+        if grep -qF 'dew.kdl' "$d/config.kdl"; then d_ok "autostart include \"dew.kdl\" is in $d/config.kdl"
+        else d_bad "$d/config.kdl does not include dew.kdl: run  bash install.sh  to add it"; fi
+    done
+    [ "$niri_found" = 1 ] || d_bad "no Niri / lniri config.kdl found"
     if shell_running; then
         d_ok "DewShell is running"
     else
@@ -1842,92 +1820,37 @@ lua_block() { # lua_block <with-rules 0|1>
 
 add_autostart() {
     [ "$SKIP_AUTOSTART" = 1 ] && return 0
-    if [ -n "${NIRI_SOCKET:-}" ] || [ "${XDG_CURRENT_DESKTOP:-}" = "niri" ] || [ "${XDG_CURRENT_DESKTOP:-}" = "lniri" ] || [ -d "${XDG_CONFIG_HOME:-$HOME/.config}/lniri" ]; then
-        step "Niri / lniri autostart"
-        local cfg_root="${XDG_CONFIG_HOME:-$HOME/.config}"
-        local niri_dir
-        for niri_dir in "$cfg_root/niri" "$cfg_root/lniri"; do
-            if [ -d "$niri_dir" ] || [ "$niri_dir" = "$cfg_root/niri" ]; then
-                mkdir -p "$niri_dir"
-                if [ -f "$SRC_DIR/niri-dew/dew.kdl" ]; then
-                    cp -f "$SRC_DIR/niri-dew/dew.kdl" "$niri_dir/dew.kdl"
-                    ok "Niri config snippet -> $niri_dir/dew.kdl"
-                    if [ -f "$niri_dir/config.kdl" ] && ! grep -qF 'dew.kdl' "$niri_dir/config.kdl"; then
-                        printf '\ninclude "dew.kdl"\n' >> "$niri_dir/config.kdl"
-                        ok "Added include \"dew.kdl\" to $niri_dir/config.kdl"
-                    fi
+    step "Niri / lniri autostart"
+    local cfg_root="${XDG_CONFIG_HOME:-$HOME/.config}"
+    local niri_dir
+    for niri_dir in "$cfg_root/niri" "$cfg_root/lniri"; do
+        if [ -d "$niri_dir" ] || [ "$niri_dir" = "$cfg_root/niri" ]; then
+            mkdir -p "$niri_dir"
+            if [ -f "$SRC_DIR/niri-dew/dew.kdl" ]; then
+                cp -f "$SRC_DIR/niri-dew/dew.kdl" "$niri_dir/dew.kdl"
+                ok "Niri config snippet -> $niri_dir/dew.kdl"
+                if [ -f "$niri_dir/config.kdl" ] && ! grep -qF 'dew.kdl' "$niri_dir/config.kdl"; then
+                    printf '\ninclude "dew.kdl"\n' >> "$niri_dir/config.kdl"
+                    ok "Added include \"dew.kdl\" to $niri_dir/config.kdl"
                 fi
             fi
-        done
-        return 0
-    fi
-    step "Hyprland autostart"
-    local conf="$HYPR_DIR/hyprland.conf" lua="$HYPR_DIR/hyprland.lua" rules=0
-    if [ -f "$lua" ]; then
-        if grep -qF -- "$MARK_BEGIN" "$lua"; then
-            # refresh our own block (keeps the start command current), keeps everything else as it is
-            local had_rules=0; grep -q 'hl.layer_rule({ name = "dewdock"' "$lua" && had_rules=1
-            sedi "\|$MARK_BEGIN|,\|$MARK_END|d" "$lua"
-            trim_blank_tail "$lua"
-            { echo; lua_block "$had_rules"; } >> "$lua"
-            ok "autostart block in $lua refreshed"
-        elif grep -Eq "dew-start|(qs|quickshell)[[:space:]]+(-c|--config)[[:space:]]+$NAME" "$lua"; then
-            if ! grep -qF 'require("dew")' "$lua" && ! grep -qF 'dew.lua' "$lua"; then
-                cp -f "$lua" "$lua.dew-backup"
-                { echo; lua_block 0; } >> "$lua"
-                ok "added the DewShell module loader to $lua (backup: $lua.dew-backup)"
-                have hyprctl && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && hyprctl reload >/dev/null 2>&1 && ok "Hyprland config reloaded"
-            else
-                ok "$lua already loads the DewShell module"
-            fi
-        else
-            if [ "$SKIP_RULES" != 1 ] && ! grep -q 'namespace *= *"dewdock"' "$lua" \
-               && confirm "Also add the Liquid Glass layer rules (blur behind the Dock and menus)?" y; then rules=1; fi
-            cp -f "$lua" "$lua.dew-backup"
-            { echo; lua_block "$rules"; } >> "$lua"
-            ok "added the autostart to $lua (backup: $lua.dew-backup)"
-            have hyprctl && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && hyprctl reload >/dev/null 2>&1 && ok "Hyprland config reloaded"
         fi
-    elif [ -f "$conf" ]; then
-        if grep -qF -- "$CONF_BEGIN" "$conf"; then
-            sedi "\|$CONF_BEGIN|,\|$CONF_END|d" "$conf"
-            trim_blank_tail "$conf"
-            { echo; printf '%s\nexec-once = %s\n%s\n' "$CONF_BEGIN" "$(START_CMD)" "$CONF_END"; } >> "$conf"
-            ok "autostart line in $conf refreshed"
-        elif grep -Eq "dew-start|(qs|quickshell)[[:space:]]+(-c|--config)[[:space:]]+$NAME" "$conf"; then
-            ok "$conf already starts DewShell"
-        else
-            cp -f "$conf" "$conf.dew-backup"
-            { echo; printf '%s\nexec-once = %s\n%s\n' "$CONF_BEGIN" "$(START_CMD)" "$CONF_END"; } >> "$conf"
-            ok "added the autostart to $conf (backup: $conf.dew-backup)"
-            say "  Glass blur needs layer rules, see the README (Hyprland configuration)."
-        fi
-    else
-        say "  No Hyprland config found in $HYPR_DIR. Start DewShell from your autostart with:"
-        say '      Lua:   require("dew")'
-        say "      conf:  exec-once = $(START_CMD)"
-    fi
+    done
     stop_conflicts
     return 0
 }
 
 show_lock_hint() {
-    local lua="$HYPR_DIR/hyprland.lua"
     say "  Lock screen:         bind a key to  sh $LOCK_DEST/lock-via-ipc.sh"
-    if [ -f "$lua" ] || [ ! -f "$HYPR_DIR/hyprland.conf" ]; then
-        say "      hl.bind(\"SUPER + L\", hl.dsp.exec_cmd(\"sh ~/.config/quickshell/$LOCK_NAME/lock-via-ipc.sh\"))"
-    else
-        say "      bind = SUPER, L, exec, sh ~/.config/quickshell/$LOCK_NAME/lock-via-ipc.sh"
-    fi
-    [ -e /etc/pam.d/hyprlock ] || warn "/etc/pam.d/hyprlock not found: DewLock checks passwords with that PAM stack (install hyprlock, or add the file)"
+    say "      Mod+L { spawn \"sh\" \"-c\" \"~/.config/quickshell/$LOCK_NAME/lock-via-ipc.sh\"; }"
 }
 
 
 # ───────────────────────── graphical installer (DewInstaller) ─────────────────────────
-# DewInstaller is a Quickshell window that drives this script. It needs quickshell and a running Hyprland session.
+# DewInstaller is a Quickshell window that drives this script. It needs quickshell and a Wayland session.
 gui_possible() {
     have qs || return 1
-    [ -n "${WAYLAND_DISPLAY:-}" ] && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || return 1
+    [ -n "${WAYLAND_DISPLAY:-}" ] || return 1
     [ "$UPDATE_MODE" != 1 ] && [ "$CHECK_ONLY" != 1 ] || return 1
     return 0
 }
@@ -2167,8 +2090,7 @@ touch "$DEST/shell.qml"
 [ -n "$LOCK_ROOT" ] && touch "$LOCK_DEST/shell.qml" || true
 
 if [ "$UPDATE_MODE" = 1 ]; then
-    # the autostart block may need a newer start command: refresh it only if we wrote it
-    if [ -f "$HYPR_DIR/hyprland.lua" ] && grep -qF -- "$MARK_BEGIN" "$HYPR_DIR/hyprland.lua"; then SKIP_AUTOSTART=0; add_autostart >/dev/null 2>&1 || true; fi
+    SKIP_AUTOSTART=0; add_autostart >/dev/null 2>&1 || true
     ok "updated to $RESOLVED_ID"
     exit 0
 fi

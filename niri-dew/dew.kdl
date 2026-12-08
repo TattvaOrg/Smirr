@@ -24,11 +24,6 @@ window-rule {
     }
 }
 
-// window-rule {
-//    match app-id=r#"^org\.quickshell$"# title=r#"^(About This Linux|App Store)$"#
-//    open-floating true
-// }
-
 binds {
     Mod+Space { spawn "qs" "-c" "DewShell" "ipc" "call" "spotlight" "toggle"; }
     Mod+Z { spawn "qs" "-c" "DewShell" "ipc" "call" "settings" "toggle"; }
