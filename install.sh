@@ -88,7 +88,8 @@ LOCK_DEST="${DEWLOCK_DEST:-$CONFIG_HOME/quickshell/$LOCK_NAME}"
 STATE_DIR="$DATA_HOME/dew"
 GREETER_NAME="DewGreeter"                    # the login screen (a copy of DewLock's look + greetd); the source lives here, the system copy below
 GREETER_DEST="$STATE_DIR/$GREETER_NAME"
-GREETER_SYS="/usr/local/share/dew-greeter"
+SDDM_THEME_DIR="/usr/share/sddm/themes/dew-sddm"
+SDDM_CONF="/etc/sddm.conf.d/dew-theme.conf"
 GREETER_VAR="/var/lib/dew-greeter"
 LOGIN_ACTION=""   # setup | remove | status | sync
 BIN_DIR="$STATE_DIR/bin"
@@ -1984,8 +1985,8 @@ greeter_source() { # the DewGreeter folder: the installed copy, else one next to
 
 login_status() { # one line of JSON
     local inst=false en=false prev="" syn=false
-    [ -f "$GREETER_SYS/shell.qml" ] && [ -x /usr/local/bin/dew-greeter ] && inst=true
-    systemctl is-enabled --quiet greetd.service 2>/dev/null && en=true
+    [ -f "$SDDM_THEME_DIR/Main.qml" ] && [ -f "$SDDM_CONF" ] && inst=true
+    systemctl is-enabled --quiet sddm.service 2>/dev/null && en=true
     [ -f "$GREETER_VAR/previous-dm" ] && prev=$(head -n1 "$GREETER_VAR/previous-dm" 2>/dev/null)
     [ -f "$GREETER_VAR/users/$(id -un)/profile.json" ] && syn=true
     printf '{"installed":%s,"enabled":%s,"synced":%s,"previous":"%s"}\n' "$inst" "$en" "$syn" "$prev"
@@ -1999,46 +2000,42 @@ login_sync() {
 }
 
 login_setup() {
-    step "Setting up the DewShell login screen"
+    step "Setting up the Dew SDDM login screen"
     [ "$(id -u)" -ne 0 ] || die "run this as your normal user (it asks for sudo itself): the login screen shows YOUR wallpaper, name and picture"
     detect_pm
-    [ "$PM" = pacman ] || die "the login screen setup supports Arch Linux (pacman) only"
     [ -n "$SUDO" ] || die "sudo is needed to set up the login screen (install sudo or run this from a root-capable account)"
-    [ -f "$LOCK_DEST/LockScreen.qml" ] || die "DewLock is not installed in $LOCK_DEST: install DewShell (with DewLock) first"
     local src stage
     src=$(greeter_source) || die "$GREETER_NAME was not found: install DewShell from a source that contains the $GREETER_NAME folder"
-    have qs || die "quickshell (qs) is not installed"
-    have niri || have lniri || die "niri / lniri is not installed"
-    have jq || warn "jq is not installed: it will be installed with greetd"
+    [ -f "$src/sddm/Main.qml" ] || die "$src/sddm/Main.qml is missing: update DewShell first"
     TMP=$(mktemp -d "${TMPDIR:-/tmp}/dew-login.XXXXXX") || die "cannot create a temporary folder"   # removed by cleanup (EXIT)
     stage="$TMP"
-    mkdir -p "$stage/sys"
-    # the login screen = your DewLock (the same LockScreen.qml, shaders, fonts) + the greeter's own files
-    cp -a "$LOCK_DEST"/. "$stage/sys/"
-    local f
-    for f in shell.qml lock-via-ipc.sh build-shaders.sh README.md .gitkeep; do rm -rf "$stage/sys/$f"; done
-    cp -a "$src"/. "$stage/sys/"
-    mv "$stage/sys/dew-greeter" "$stage/dew-greeter"
-    mv "$stage/sys/dew-greeter-apply" "$stage/apply.sh"
-    rm -f "$stage/sys/dew-greeter-sync" "$stage/sys/README.md"
-    chmod +x "$stage/apply.sh" "$stage/dew-greeter" "$stage"/sys/*.sh 2>/dev/null || true
-    say "  This installs greetd and replaces your current login screen at the next boot (sudo will ask for your password)."
-    say "  If the login screen does not appear: press Ctrl+Alt+F2, log in, and run  dew-install --remove-login-screen"
+    mkdir -p "$stage/sddm" "$stage/sys"
+    cp -a "$src/sddm/." "$stage/sddm/"
+    if [ -d "$LOCK_DEST/fonts" ]; then
+        mkdir -p "$stage/sys/fonts"
+        cp -a "$LOCK_DEST/fonts/." "$stage/sys/fonts/"
+    elif [ -d "$DEST/assets/fonts" ]; then
+        mkdir -p "$stage/sys/fonts"
+        cp -a "$DEST/assets/fonts/." "$stage/sys/fonts/"
+    fi
+    cp -f "$src/dew-greeter-apply" "$stage/apply.sh"
+    chmod +x "$stage/apply.sh"
+    say "  This installs SDDM (if needed), switches your display manager to sddm.service, and applies the Dew SDDM theme (sudo will ask for your password)."
+    say "  If anything goes wrong: press Ctrl+Alt+F2, log in, and run  dew-install --remove-login-screen"
     if [ "$ASSUME_YES" != 1 ] && ! confirm "Continue?" y; then say "  nothing was changed"; return 0; fi
-    $SUDO sh "$stage/apply.sh" install "$stage" || die "the login screen setup failed (nothing is switched on unless greetd was enabled above)"
-    # the data it shows, for your account
-    sh "$src/dew-greeter-sync" || warn "could not copy your wallpaper and picture for the login screen: run  dew-install --login-sync"
-    ok "login screen installed: reboot to see it"
-    say "  Preview it now:       DEWGREETER_PREVIEW=1 qs -p $GREETER_SYS      (Ctrl+Shift+Q closes it)"
+    sh "$src/dew-greeter-sync" || warn "could not sync your wallpaper and picture: run  dew-install --login-sync"
+    $SUDO sh "$stage/apply.sh" install "$stage" "$(id -un)" || die "the SDDM login screen setup failed"
+    ok "SDDM login screen installed with Dew theme: reboot to see it"
+    say "  Preview it now:       sddm-greeter-qt6 --test-mode --theme $SDDM_THEME_DIR"
     say "  Undo it any time:     dew-install --remove-login-screen"
 }
 
 login_remove() {
-    step "Removing the DewShell login screen"
+    step "Removing the Dew SDDM login screen"
     [ "$(id -u)" -ne 0 ] || die "run this as your normal user (it asks for sudo itself)"
     detect_pm
     [ -n "$SUDO" ] || die "sudo is needed to remove the login screen"
-    [ -f "$GREETER_SYS/shell.qml" ] || [ -f "$GREETER_VAR/previous-dm" ] || { say "  the login screen is not installed"; return 0; }
+    [ -f "$SDDM_THEME_DIR/Main.qml" ] || [ -f "$SDDM_CONF" ] || [ -f "$GREETER_VAR/previous-dm" ] || { say "  the Dew SDDM login screen is not installed"; return 0; }
     local src tmp
     TMP=$(mktemp -d "${TMPDIR:-/tmp}/dew-login.XXXXXX") || die "cannot create a temporary folder"
     tmp="$TMP/apply.sh"
@@ -2046,7 +2043,7 @@ login_remove() {
     elif [ -f /usr/local/bin/dew-greeter-apply ]; then cp /usr/local/bin/dew-greeter-apply "$tmp"
     else die "dew-greeter-apply was not found: install DewShell again, then remove the login screen"; fi
     $SUDO sh "$tmp" remove || die "removing the login screen failed"
-    ok "the login screen was removed: the previous one is back at the next boot"
+    ok "the Dew SDDM login screen was removed: your previous setup is restored"
 }
 
 # ───────────────────────── main ─────────────────────────
@@ -2140,8 +2137,8 @@ printf '%sDewShell %s is installed%s.%s\n' "$G" "${RESOLVED_ID:0:12}" "${LOCK_RO
 say "  Version / status:    dew -v           (or: dew doctor)"
 say "  Start it:            sh $LINK_DIR/dew-start      (or: qs -c $NAME)"
 [ -n "$LOCK_ROOT" ] && show_lock_hint
-if [ -f "$GREETER_SYS/shell.qml" ]; then
-    say "  Login screen:        run  dew-install --login-screen  to bring it up to this version"
+if [ -f "$SDDM_THEME_DIR/Main.qml" ]; then
+    say "  Login screen:        run  dew-install --login-screen  to bring the SDDM theme up to this version"
 elif [ -n "${GREETER_ROOT:-}" ]; then
     say "  Login screen:        dew-install --login-screen   (use DewLock as your login screen)"
 fi

@@ -1,85 +1,113 @@
 #!/bin/sh
-# dew-greeter-apply: the root side of  dew-install --login-screen.  install.sh runs it through sudo.
-#   dew-greeter-apply install <staging dir> <your user name>
+# dew-greeter-apply: the root side of `dew-install --login-screen`. install.sh runs it through sudo.
+#   dew-greeter-apply install <staging dir> [user]
 #   dew-greeter-apply remove
 set -eu
-SYS=/usr/local/share/dew-greeter
-BIN=/usr/local/bin/dew-greeter
+THEME_DIR=/usr/share/sddm/themes/dew-sddm
+SDDM_CONF_DIR=/etc/sddm.conf.d
+SDDM_CONF="$SDDM_CONF_DIR/dew-theme.conf"
 APPLY=/usr/local/bin/dew-greeter-apply
 VAR=/var/lib/dew-greeter
-CFG=/etc/greetd/config.toml
 
 say()  { printf '%s\n' "$*"; }
 warn() { printf '  ! %s\n' "$*" >&2; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "this part needs root: run it through sudo (install.sh does)"
 
+install_pkg() {
+    pkg="$1"
+    if command -v pacman >/dev/null 2>&1; then
+        pacman -S --needed --noconfirm "$pkg"
+    elif command -v dnf >/dev/null 2>&1; then
+        dnf install -y "$pkg"
+    elif command -v apt-get >/dev/null 2>&1; then
+        apt-get update && apt-get install -y "$pkg"
+    else
+        die "cannot install $pkg automatically (unsupported package manager)"
+    fi
+}
+
 case "${1:-}" in
 install)
-    stage="${2:-}"; [ -f "$stage/sys/shell.qml" ] || die "the staging folder is missing or incomplete: $stage"
-    (command -v niri >/dev/null 2>&1 || command -v lniri >/dev/null 2>&1) || die "Niri / lniri is not installed"
-    command -v qs >/dev/null 2>&1 || die "quickshell (qs) is not installed"
-    command -v jq >/dev/null 2>&1 || pacman -S --needed --noconfirm jq
-    if ! command -v greetd >/dev/null 2>&1; then
-        say "  installing greetd"
-        pacman -S --needed --noconfirm greetd
+    stage="${2:-}"
+    target_user="${3:-${SUDO_USER:-}}"
+    [ -f "$stage/sddm/Main.qml" ] || die "the staging folder is missing or incomplete: $stage"
+    if ! command -v sddm >/dev/null 2>&1; then
+        say "  installing sddm"
+        install_pkg sddm
     fi
 
-    say "  copying the login screen to $SYS"
-    rm -rf "$SYS.new"; mkdir -p "$SYS.new"
-    cp -a "$stage/sys/." "$SYS.new/"
-    chown -R root:root "$SYS.new"
-    find "$SYS.new" -type d -exec chmod 755 {} +
-    find "$SYS.new" -type f -exec chmod 644 {} +
-    chmod 755 "$SYS.new"/*.sh
-    rm -rf "$SYS"; mv "$SYS.new" "$SYS"
-    install -m 755 -o root -g root "$stage/dew-greeter" "$BIN"
-    install -m 755 -o root -g root "$0" "$APPLY"       # kept, so the login screen can be removed even after DewShell itself is gone
+    say "  installing Dew SDDM theme to $THEME_DIR"
+    rm -rf "$THEME_DIR.new"
+    mkdir -p "$THEME_DIR.new"
+    cp -a "$stage/sddm/." "$THEME_DIR.new/"
+    if [ -d "$stage/sys/fonts" ]; then
+        mkdir -p "$THEME_DIR.new/fonts"
+        cp -a "$stage/sys/fonts/." "$THEME_DIR.new/fonts/"
+    fi
 
-    # the account greetd runs the login screen as (the greetd package normally creates it)
-    id greeter >/dev/null 2>&1 || useradd -M -s /usr/bin/nologin -d /var/lib/greeter greeter
+    # Pre-populate wallpaper/avatar/24h from synced user data if available
+    if [ -n "$target_user" ] && [ -d "$VAR/users/$target_user" ]; then
+        u_dir="$VAR/users/$target_user"
+        w_val=""
+        a_val=""
+        h_val="true"
+        [ -f "$u_dir/wallpaper" ] && w_val="$u_dir/wallpaper"
+        [ -f "$u_dir/avatar" ] && a_val="$u_dir/avatar"
+        if [ -f "$u_dir/profile.json" ] && command -v jq >/dev/null 2>&1; then
+            h_val=$(jq -r 'if .use24h == false then "false" else "true" end' "$u_dir/profile.json" 2>/dev/null || echo true)
+        fi
+        printf '[General]\nwallpaper=%s\navatar=%s\nuse24h=%s\naccent=#0A84FF\n' "$w_val" "$a_val" "$h_val" > "$THEME_DIR.new/theme.conf"
+    fi
+
+    chown -R root:root "$THEME_DIR.new"
+    find "$THEME_DIR.new" -type d -exec chmod 755 {} +
+    find "$THEME_DIR.new" -type f -exec chmod 644 {} +
+    rm -rf "$THEME_DIR"
+    mv "$THEME_DIR.new" "$THEME_DIR"
+
+    install -m 755 -o root -g root "$0" "$APPLY"
     install -d -m 755 -o root -g root "$VAR"
-    install -d -m 1777 "$VAR/users"               # every user may put their own folder here (dew-greeter-sync)
-    install -d -m 755 -o greeter -g greeter "$VAR/state"
+    install -d -m 1777 "$VAR/users"
 
-    say "  writing $CFG"
-    mkdir -p /etc/greetd
-    if [ -f "$CFG" ] && [ ! -f "$CFG.dew-backup" ] && ! grep -q dew-greeter "$CFG"; then cp -p "$CFG" "$CFG.dew-backup"; fi
-    cat > "$CFG" <<TOML
-# written by dew-install --login-screen  (the previous file is saved as config.toml.dew-backup)
-[terminal]
-vt = 1
+    say "  configuring SDDM ($SDDM_CONF)"
+    mkdir -p "$SDDM_CONF_DIR"
+    cat > "$SDDM_CONF" <<'CONF'
+# Written by dew-install --login-screen
+[Theme]
+Current=dew-sddm
+CONF
+    chmod 644 "$SDDM_CONF"
 
-[default_session]
-command = "$BIN"
-user = "greeter"
-TOML
-
-    # remember which display manager was on, then switch to greetd (it takes effect at the next boot)
+    # Remember the previous display manager (if not already sddm) and switch to sddm.service
     prev=$(basename "$(readlink -f /etc/systemd/system/display-manager.service 2>/dev/null || true)" 2>/dev/null || true)
     case "$prev" in
-        ""|greetd.service|display-manager.service) ;;
-        *) printf '%s\n' "$prev" > "$VAR/previous-dm"; say "  the display manager that was on ($prev) is remembered and can be restored" ;;
+        ""|sddm.service|display-manager.service) ;;
+        *)
+            printf '%s\n' "$prev" > "$VAR/previous-dm"
+            systemctl disable "$prev" 2>/dev/null || true
+            say "  previous display manager ($prev) is remembered and can be restored"
+            ;;
     esac
-    systemctl enable --force greetd.service
+    systemctl enable --force sddm.service
     [ "$(systemctl get-default 2>/dev/null)" = graphical.target ] || systemctl set-default graphical.target
-    say "  greetd is enabled: it starts the login screen at the next boot"
+    say "  sddm is enabled with Dew theme (reboot to see it)"
     ;;
 remove)
-    systemctl disable greetd.service 2>/dev/null || true
+    rm -f "$SDDM_CONF"
+    rm -rf "$THEME_DIR" "$THEME_DIR.new"
     if [ -f "$VAR/previous-dm" ]; then
         prev=$(head -n1 "$VAR/previous-dm")
-        [ -n "$prev" ] && { systemctl enable --force "$prev" && say "  $prev is enabled again" || warn "could not enable $prev again"; }
+        if [ -n "$prev" ] && [ "$prev" != "sddm.service" ]; then
+            systemctl disable sddm.service 2>/dev/null || true
+            systemctl enable --force "$prev" && say "  $prev is enabled again" || warn "could not enable $prev again"
+        fi
     fi
-    if [ -f "$CFG.dew-backup" ]; then
-        mv -f "$CFG.dew-backup" "$CFG"; say "  restored $CFG"
-    elif [ -f "$CFG" ] && grep -q dew-greeter "$CFG"; then
-        printf '[terminal]\nvt = 1\n\n[default_session]\ncommand = "agreety --cmd /bin/sh"\nuser = "greeter"\n' > "$CFG"
-        say "  $CFG set back to greetd's text login"
-    fi
-    rm -rf "$SYS" "$SYS.new" "$BIN" "$VAR"
+    rm -rf "$VAR"
     rm -f "$APPLY"
-    say "  the login screen files were removed"
+    say "  Dew SDDM login theme was removed"
     ;;
-*) die "usage: dew-greeter-apply install <staging dir> | remove" ;;
+*)
+    die "usage: dew-greeter-apply install <staging dir> [user] | remove"
+    ;;
 esac
