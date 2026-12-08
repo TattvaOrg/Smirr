@@ -3434,7 +3434,8 @@ Scope {
     function iconSrc(name) {
         var fb = Quickshell.iconPath("application-x-executable", true);
         if (!name) return fb;
-        if (name === "dew-settings" || name === "dew-logo") return "file://" + logoPath;
+        var low = String(name).toLowerCase();
+        if (low === "dew-settings" || low === "dew-logo" || low === "noctalia-qs" || low === "org.quickshell" || low === "quickshell") return "file://" + logoPath;
         if (name.indexOf("/") === 0) return "file://" + name;
         var p = Quickshell.iconPath(name, true);
         return p !== "" ? p : fb;

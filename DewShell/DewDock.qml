@@ -4514,7 +4514,11 @@ Scope {
     // they show the DewShell logo and name instead of a generic icon
     readonly property string appsIconPath: decodeURIComponent(String(Qt.resolvedUrl("assets/apps-dock.svg")).replace(/^file:\/\//, ""))
     readonly property string logoPath: decodeURIComponent(String(Qt.resolvedUrl("assets/dew-logo.png")).replace(/^file:\/\//, ""))
-    function isShellApp(appId) { return appId === "org.quickshell"; }
+    function isShellApp(appId) {
+        if (!appId) return false;
+        var s = String(appId).toLowerCase();
+        return s === "org.quickshell" || s === "quickshell" || s === "noctalia-qs" || s.indexOf("noctalia-qs") >= 0;
+    }
 
     function lookup(appId) {
         if (!appId) return null;
@@ -4573,7 +4577,8 @@ Scope {
 
     function iconSrc(icon) {
         if (!icon) return Quickshell.iconPath("application-x-executable");
-        if (icon === "dew-settings" || icon === "dew-logo") return "file://" + logoPath;
+        var low = String(icon).toLowerCase();
+        if (low === "dew-settings" || low === "dew-logo" || low === "noctalia-qs" || low === "org.quickshell" || low === "quickshell") return "file://" + logoPath;
         if (icon.charAt(0) === "/") return "file://" + icon;
         return Quickshell.iconPath(icon, "application-x-executable");
     }
@@ -4661,7 +4666,7 @@ Scope {
 
     // DewShell's own windows all have the app id "org.quickshell": the Clock window counts as the Clock app
     function appOf(tl) {
-        if (tl.appId === "org.quickshell") {
+        if (isShellApp(tl.appId)) {
             if (tl.title === "Clock") return "dew-clock";
             if (tl.title === "dew Settings") return "dew-settings";
         }
@@ -4694,6 +4699,7 @@ Scope {
             wins[(idx + 1) % wins.length].activate();
             return;
         }
+        if (item.key === "dew-settings") { root.openPrefs(); return; }
         if (item.entry || item.key) {
             var L = {};
             for (var k in launching) L[k] = launching[k];
