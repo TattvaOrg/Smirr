@@ -3,7 +3,7 @@
 //   include "dew.kdl"
 
 spawn-at-startup "awww-daemon"
-spawn-at-startup "sh" "-c" "~/.local/bin/dew-start"
+spawn-at-startup "sh" "-c" "~/.local/bin/dew start"
 
 // Float DewShell's Settings & Clock windows with macOS-like floating dimensions (lniri / Niri)
 window-rule {
