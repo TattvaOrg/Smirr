@@ -3256,9 +3256,10 @@ Scope {
                 spacing: 10
                 property var mons: []
                 Component.onCompleted: {
-                    if (root.hub && root.hub.comp && root.hub.comp.isNiri) {
+                    if (root.hub && root.hub.comp) {
                         root.hub.comp.refreshOutputs();
                         dispPane.mons = root.hub.comp.monData;
+                    }
                     root.refreshMons();
                 }
                 SCard {

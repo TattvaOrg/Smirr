@@ -934,7 +934,11 @@ start_and_verify() {
     local log before=0 i up=0 gone=0 t
     log=$(start_log); mkdir -p "$(dirname "$log")" 2>/dev/null || true
     if [ -f "$log" ]; then before=$(wc -c <"$log" | tr -d ' '); fi
-    if have setsid; then setsid nohup sh "$LINK_DIR/dew-start" >/dev/null 2>&1 &
+    if [ -x "$LINK_DIR/dew" ]; then
+        if have setsid; then setsid nohup "$LINK_DIR/dew" start >/dev/null 2>&1 &
+        else nohup "$LINK_DIR/dew" start >/dev/null 2>&1 &
+        fi
+    elif have setsid; then setsid nohup sh "$LINK_DIR/dew-start" >/dev/null 2>&1 &
     else nohup sh "$LINK_DIR/dew-start" >/dev/null 2>&1 &
     fi
     if [ "$NO_VERIFY" = 1 ]; then ok "started"; return 0; fi
@@ -1322,6 +1326,7 @@ tx_begin() {
         "$BIN_DIR/dew" "$BIN_DIR/dew-start" "$BIN_DIR/dew-update" "$BIN_DIR/dew-install" "$BIN_DIR/dew-greeter-sync" \
         "$LINK_DIR/dew" "$LINK_DIR/dew-start" "$LINK_DIR/dew-update" "$LINK_DIR/dew-install" "$LINK_DIR/dew-greeter-sync" \
         "$ENV_DIR/env" "$STATE_DIR/state.env" \
+        "$CONFIG_HOME/systemd/user/dewshell.service" \
         "$cfg_root/niri/dew.kdl" "$cfg_root/niri/config.kdl" \
         "$cfg_root/lniri/dew.kdl" "$cfg_root/lniri/config.kdl" \
         "$FONTCONF_DIR/75-apple-emoji.conf"
@@ -1691,6 +1696,45 @@ fix_modes() { # fix_modes <installed folder>
 
 write_dew_cli() {
     mkdir -p "$BIN_DIR" "$LINK_DIR"
+    local arch="" dl_tag="" url="" got=0
+    case "$(uname -m)" in
+        x86_64|amd64) arch="amd64" ;;
+        aarch64|arm64) arch="arm64" ;;
+    esac
+    if [ -n "$arch" ] && have curl; then
+        if [ "${RESOLVED_TYPE:-}" = "release" ] && [ -n "${RESOLVED_ID:-}" ]; then
+            dl_tag="$RESOLVED_ID"
+        else
+            dl_tag="rolling-main"
+        fi
+        url="https://github.com/$REPO/releases/download/$dl_tag/dew-linux-$arch"
+        if "${CURL[@]}" --max-time 60 -o "$BIN_DIR/.dew.new" "$url" 2>/dev/null && [ -s "$BIN_DIR/.dew.new" ]; then
+            chmod +x "$BIN_DIR/.dew.new"
+            if "$BIN_DIR/.dew.new" --help >/dev/null 2>&1; then
+                mv -f "$BIN_DIR/.dew.new" "$BIN_DIR/dew"
+                ln -sf "$BIN_DIR/dew" "$LINK_DIR/dew"
+                got=1
+                ok "dew binary ($arch, $dl_tag) -> $LINK_DIR/dew"
+            else
+                rm -f "$BIN_DIR/.dew.new"
+            fi
+        else
+            rm -f "$BIN_DIR/.dew.new"
+        fi
+    fi
+    if [ "$got" = 0 ] && have go && [ -n "${SRC_ROOT:-}" ] && [ -f "$SRC_ROOT/go.mod" ]; then
+        if (cd "$SRC_ROOT" && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$BIN_DIR/.dew.new" ./cmd/dew) >/dev/null 2>&1; then
+            chmod +x "$BIN_DIR/.dew.new"
+            mv -f "$BIN_DIR/.dew.new" "$BIN_DIR/dew"
+            ln -sf "$BIN_DIR/dew" "$LINK_DIR/dew"
+            got=1
+            ok "dew binary (built with go) -> $LINK_DIR/dew"
+        else
+            rm -f "$BIN_DIR/.dew.new"
+        fi
+    fi
+    [ "$got" = 1 ] && return 0
+
     cat > "$BIN_DIR/.dew.new" <<'DEWCLI'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -1743,7 +1787,15 @@ case "${1:-}" in
     doctor|status)
         exec "$LINK_DIR/dew-install" --doctor
         ;;
-    start)
+    run|start)
+        exec sh "$LINK_DIR/dew-start" "${@:2}"
+        ;;
+    stop)
+        pkill -u "$(id -u)" -f "(^|/)(qs|quickshell)( .*)? (-c|--config) ${2:-DewShell}( |\$)" 2>/dev/null || true
+        ;;
+    restart)
+        pkill -u "$(id -u)" -f "(^|/)(qs|quickshell)( .*)? (-c|--config) ${2:-DewShell}( |\$)" 2>/dev/null || true
+        sleep 0.3
         exec sh "$LINK_DIR/dew-start" "${@:2}"
         ;;
     update)
@@ -1760,6 +1812,8 @@ Commands:
   -v, --version    Show installed DewShell version and channel (release or rolling main)
   status, doctor   Check DewShell setup, compositor config, and logs
   start            Start DewShell
+  stop             Stop DewShell
+  restart          Restart DewShell
   update           Update DewShell
   uninstall        Uninstall DewShell
 EOF
@@ -1772,6 +1826,37 @@ esac
 DEWCLI
     chmod +x "$BIN_DIR/.dew.new" && mv -f "$BIN_DIR/.dew.new" "$BIN_DIR/dew"
     ln -sf "$BIN_DIR/dew" "$LINK_DIR/dew"
+    ok "dew CLI -> $LINK_DIR/dew"
+}
+
+setup_systemd_service() {
+    local svc_dir="$CONFIG_HOME/systemd/user"
+    local svc_file="$svc_dir/dewshell.service"
+    mkdir -p "$svc_dir"
+    cat > "$svc_file.new" <<'SVC'
+[Unit]
+Description=DewShell Wayland Desktop Shell (Niri / lniri)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/dew run DewShell
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target
+SVC
+    mv -f "$svc_file.new" "$svc_file"
+    if have systemctl && systemctl --user show-environment >/dev/null 2>&1; then
+        systemctl --user daemon-reload >/dev/null 2>&1 || true
+        systemctl --user enable dewshell.service >/dev/null 2>&1 \
+            && ok "systemd user service enabled -> dewshell.service" \
+            || warn "wrote $svc_file (enable with: systemctl --user enable dewshell.service)"
+    else
+        ok "systemd user service -> $svc_file"
+    fi
 }
 
 install_extras() {
@@ -1815,7 +1900,6 @@ install_extras() {
     write_start_script
     ok "start script -> $BIN_DIR/dew-start"
     write_dew_cli
-    ok "dew CLI -> $LINK_DIR/dew"
     # a copy of this installer: run  dew-install  any time to update, check dependencies or run the doctor
     local self="$root/install.sh"
     [ -f "$self" ] || self="${BASH_SOURCE[0]:-}"
@@ -1879,6 +1963,7 @@ add_autostart() {
             fi
         fi
     done
+    setup_systemd_service
     stop_conflicts
     return 0
 }

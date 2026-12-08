@@ -46,8 +46,9 @@ echo "==> Stopping running DewShell / DewLock processes..."
 pkill -u "$(id -u)" -f "(^|/)(qs|quickshell)( .*)? (-c|--config) (DewShell|DewLock)( |\$)" 2>/dev/null || true
 
 if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user disable --now dewshell.service 2>/dev/null || true
     systemctl --user disable --now dew-update.timer 2>/dev/null || true
-    rm -f "$CFG_HOME/systemd/user/dew-update.timer" "$CFG_HOME/systemd/user/dew-update.service"
+    rm -f "$CFG_HOME/systemd/user/dewshell.service" "$CFG_HOME/systemd/user/dew-update.timer" "$CFG_HOME/systemd/user/dew-update.service"
     systemctl --user daemon-reload 2>/dev/null || true
 fi
 
