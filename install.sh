@@ -2160,7 +2160,6 @@ add_autostart
 case "$AUTO_UPDATE" in
     yes) setup_auto_update ;;
     no)  remove_auto_update ;;
-    *)   if [ "$ASSUME_YES" != 1 ] && confirm "Check for updates automatically every day and install them?" n; then setup_auto_update; fi ;;
 esac
 
 tx_commit
