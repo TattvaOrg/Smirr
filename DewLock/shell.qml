@@ -187,8 +187,11 @@ ShellRoot {
         }
     }
 
+    onLockRequestedChanged: if (lockRequested && !infoLookupProc.running) infoLookupProc.running = true
+
     // ── one-shot lookups: real name, avatar, wifi, and other settings
     Process {
+        id: infoLookupProc
         running: true
         command: ["sh", "-c",
             "n=$(getent passwd \"$USER\" | cut -d: -f5 | cut -d, -f1); printf '%s\\n' \"${n:-$USER}\"; "
