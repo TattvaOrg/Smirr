@@ -509,11 +509,33 @@ Scope {
     property string lrcArtist: ""
     property string lrcAlbum: ""
     property string lrcDur: ""
+    property string fallbackArtUrl: ""
+    property string coverReqKey: ""
     readonly property string trackKey: player ? (player.trackTitle + "|" + player.trackArtist + "|" + player.trackAlbum + "|"
                                                   + Math.round(player.lengthSupported ? player.length : 0)) : ""
     onTrackKeyChanged: {
         lyricsLines = []; lyricsSynced = false; lyricsState = "idle";
+        fallbackArtUrl = "";
         if (lyricsWanted) lyricsSoon.restart();
+        if (player && player.trackTitle !== "" && (!player.trackArtUrl || player.trackArtUrl === "")) coverSoon.restart();
+    }
+    Timer { id: coverSoon; interval: 200; onTriggered: root.fetchCover() }
+    function fetchCover() {
+        if (!player || player.trackTitle === "" || (player.trackArtUrl && player.trackArtUrl !== "")) return;
+        if (coverProc.running) return;
+        coverReqKey = trackKey;
+        coverProc.command = [Quickshell.env("HOME") + "/.local/bin/dew", "cover-lookup", player.trackArtist, player.trackTitle];
+        coverProc.running = true;
+    }
+    Process {
+        id: coverProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (root.coverReqKey !== root.trackKey) { Qt.callLater(root.fetchCover); return; }
+                var p = text.trim();
+                if (p !== "") root.fallbackArtUrl = p;
+            }
+        }
     }
     onLyricsWantedChanged: if (lyricsWanted && lyricsState === "idle") lyricsSoon.restart()
     Timer { id: lyricsSoon; interval: 500; onTriggered: root.fetchLyrics() }
@@ -528,10 +550,13 @@ Scope {
         lrcProc.running = true;
     }
     function parseLrc(txt) {
-        var out = [], lines = String(txt).split(/\r?\n/);
+        var out = [], lines = String(txt).split(/\r?\n/), offsetSec = 0;
         for (var i = 0; i < lines.length; i++) {
-            var line = lines[i], re = /\[(\d+):(\d+(?:\.\d+)?)\]/g, times = [], m;
-            while ((m = re.exec(line)) !== null) times.push(parseInt(m[1]) * 60 + parseFloat(m[2]));
+            var line = lines[i];
+            var om = line.match(/\[offset:\s*([+-]?\d+)\]/i);
+            if (om) { offsetSec = parseInt(om[1], 10) / 1000.0; continue; }
+            var re = /\[(\d+):(\d+(?:\.\d+)?)\]/g, times = [], m;
+            while ((m = re.exec(line)) !== null) times.push(Math.max(0, parseInt(m[1]) * 60 + parseFloat(m[2]) - offsetSec));
             if (times.length === 0) continue;
             var text = line.replace(/\[[^\]]*\]/g, "").trim();
             for (var j = 0; j < times.length; j++) out.push({ t: times[j], text: text });

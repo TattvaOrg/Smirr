@@ -248,6 +248,9 @@ func pickLRCLibResult(items []lrclibEntry, targetDur int) *lrclibEntry {
 			if diff < 0 {
 				diff = -diff
 			}
+			if diff <= 5 {
+				score += 500.0
+			}
 			score -= diff
 		}
 		if best == nil || score > bestScore {
@@ -274,7 +277,11 @@ func cmdLyricsLookup(artist, title, album, durStr string) int {
 
 	dir := lyricsCacheDir("")
 	_ = os.MkdirAll(dir, 0o755)
-	cacheFile := filepath.Join(dir, "lrclib_"+lyricsCacheKey(cleanArtist, cleanT)+".json")
+	durTag := ""
+	if dur > 0 {
+		durTag = fmt.Sprintf("_%d", dur/5)
+	}
+	cacheFile := filepath.Join(dir, "lrclib_"+lyricsCacheKey(cleanArtist, cleanT)+durTag+".json")
 	if data, err := os.ReadFile(cacheFile); err == nil && len(data) > 10 {
 		var cached lrclibEntry
 		if json.Unmarshal(data, &cached) == nil && (cached.SyncedLyrics != "" || cached.PlainLyrics != "" || cached.Instrumental) {
@@ -384,5 +391,58 @@ func cmdLyricsLookup(artist, title, album, durStr string) int {
 		return 0
 	}
 	fmt.Println("{}")
+	return 0
+}
+
+func cmdCoverLookup(artist, title string) int {
+	cleanArtist, cleanT := cleanMediaMeta(artist, title)
+	if cleanT == "" {
+		cleanT = strings.TrimSpace(title)
+	}
+	if cleanArtist == "" && cleanT == "" {
+		return 0
+	}
+	home, _ := os.UserHomeDir()
+	cacheDir := filepath.Join(envOr("XDG_CACHE_HOME", filepath.Join(home, ".cache")), "dew", "covers")
+	_ = os.MkdirAll(cacheDir, 0o755)
+	key := lyricsCacheKey(cleanArtist, cleanT)
+	imgPath := filepath.Join(cacheDir, key+".jpg")
+	if fi, err := os.Stat(imgPath); err == nil && fi.Size() > 500 {
+		fmt.Println(imgPath)
+		return 0
+	}
+
+	q := strings.TrimSpace(cleanArtist + " " + cleanT)
+	u := "https://itunes.apple.com/search?term=" + url.QueryEscape(q) + "&media=music&limit=1"
+	hdr := map[string]string{"User-Agent": browserUA}
+	body, err := httpGetBytes(u, hdr, 6*time.Second)
+	if err != nil {
+		return 0
+	}
+	var resp struct {
+		Results []struct {
+			ArtworkURL100 string `json:"artworkUrl100"`
+		} `json:"results"`
+	}
+	if json.Unmarshal(body, &resp) != nil || len(resp.Results) == 0 || resp.Results[0].ArtworkURL100 == "" {
+		if cleanT != "" && cleanArtist != "" {
+			u2 := "https://itunes.apple.com/search?term=" + url.QueryEscape(cleanT) + "&media=music&limit=1"
+			if body2, err2 := httpGetBytes(u2, hdr, 6*time.Second); err2 == nil {
+				_ = json.Unmarshal(body2, &resp)
+			}
+		}
+	}
+	if len(resp.Results) == 0 || resp.Results[0].ArtworkURL100 == "" {
+		return 0
+	}
+	artURL := strings.Replace(resp.Results[0].ArtworkURL100, "100x100bb", "600x600bb", 1)
+	imgBytes, err := httpGetBytes(artURL, hdr, 8*time.Second)
+	if err != nil || len(imgBytes) < 500 {
+		return 0
+	}
+	tmp := imgPath + ".tmp"
+	if os.WriteFile(tmp, imgBytes, 0o644) == nil && os.Rename(tmp, imgPath) == nil {
+		fmt.Println(imgPath)
+	}
 	return 0
 }
