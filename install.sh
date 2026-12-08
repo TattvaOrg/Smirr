@@ -1951,8 +1951,34 @@ add_autostart() {
                 kdl_src="$SRC_ROOT/dew.kdl"
             fi
             if [ -n "$kdl_src" ]; then
-                cp -f "$kdl_src" "$niri_dir/dew.kdl"
-                ok "Niri config snippet -> $niri_dir/dew.kdl"
+                if [ -f "$niri_dir/dew.kdl" ]; then
+                    local kdl_ok=1 req
+                    for req in \
+                        'awww-daemon' \
+                        'dew start' \
+                        'background-color "transparent"' \
+                        'workspace-shadow' \
+                        'place-within-backdrop' \
+                        'dew Settings' \
+                        'window-floating' \
+                        'spotlight' \
+                        'switcher'; do
+                        if ! grep -qF "$req" "$niri_dir/dew.kdl"; then
+                            kdl_ok=0
+                            break
+                        fi
+                    done
+                    if [ "$kdl_ok" = 1 ]; then
+                        ok "Niri config snippet already up to date -> $niri_dir/dew.kdl"
+                    else
+                        cp -f "$niri_dir/dew.kdl" "$niri_dir/dew.kdl.bak"
+                        cp -f "$kdl_src" "$niri_dir/dew.kdl"
+                        ok "Updated Niri config snippet (backup: $niri_dir/dew.kdl.bak) -> $niri_dir/dew.kdl"
+                    fi
+                else
+                    cp -f "$kdl_src" "$niri_dir/dew.kdl"
+                    ok "Niri config snippet -> $niri_dir/dew.kdl"
+                fi
                 if [ ! -f "$niri_dir/config.kdl" ]; then
                     if [ -f /etc/niri/config.kdl ]; then
                         cp -f /etc/niri/config.kdl "$niri_dir/config.kdl"
