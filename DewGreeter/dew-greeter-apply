@@ -46,14 +46,12 @@ install)
         cp -a "$stage/sys/fonts/." "$THEME_DIR.new/fonts/"
     fi
 
-    # Pre-populate wallpaper/avatar/24h from synced user data if available
-    if [ -n "$target_user" ] && [ -d "$VAR/users/$target_user" ]; then
+    # Point theme.conf at the user's synced wallpaper/avatar (updated live by dew-greeter-sync without sudo)
+    if [ -n "$target_user" ]; then
         u_dir="$VAR/users/$target_user"
-        w_val=""
-        a_val=""
+        w_val="$u_dir/wallpaper"
+        a_val="$u_dir/avatar"
         h_val="true"
-        [ -f "$u_dir/wallpaper" ] && w_val="$u_dir/wallpaper"
-        [ -f "$u_dir/avatar" ] && a_val="$u_dir/avatar"
         if [ -f "$u_dir/profile.json" ] && command -v jq >/dev/null 2>&1; then
             h_val=$(jq -r 'if .use24h == false then "false" else "true" end' "$u_dir/profile.json" 2>/dev/null || echo true)
         fi

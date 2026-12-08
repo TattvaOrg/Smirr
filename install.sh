@@ -2023,8 +2023,8 @@ login_setup() {
     say "  This installs SDDM (if needed), switches your display manager to sddm.service, and applies the Dew SDDM theme (sudo will ask for your password)."
     say "  If anything goes wrong: press Ctrl+Alt+F2, log in, and run  dew-install --remove-login-screen"
     if [ "$ASSUME_YES" != 1 ] && ! confirm "Continue?" y; then say "  nothing was changed"; return 0; fi
-    sh "$src/dew-greeter-sync" || warn "could not sync your wallpaper and picture: run  dew-install --login-sync"
     $SUDO sh "$stage/apply.sh" install "$stage" "$(id -un)" || die "the SDDM login screen setup failed"
+    sh "$src/dew-greeter-sync" || warn "could not sync your wallpaper and picture: run  dew-install --login-sync"
     ok "SDDM login screen installed with Dew theme: reboot to see it"
     say "  Preview it now:       sddm-greeter-qt6 --test-mode --theme $SDDM_THEME_DIR"
     say "  Undo it any time:     dew-install --remove-login-screen"
