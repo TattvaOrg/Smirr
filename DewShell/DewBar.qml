@@ -4096,7 +4096,7 @@ Scope {
     // output → a window is FULLSCREEN there: only then do the desktop widgets stop drawing (a focused or tiled
     // window that merely covers the desktop keeps them alive)
     property var screenFullscreen: ({})
-    readonly property string wallPauseScript: Quickshell.env("HOME") + "/.config/hypr-dew/scripts/dew-wallpause.sh"
+    readonly property string wallPauseScript: Quickshell.env("HOME") + "/.config/dew/scripts/dew-wallpause.sh"
     function evaluateCover(mo, cl) {
         var next = {}, fullMap = {};
         for (var i = 0; i < mo.length; i++) {
@@ -4214,7 +4214,7 @@ Scope {
     Timer { interval: 2500; running: true; onTriggered: root.glassProxyEnsure() }      // the saved settings are in by now
 
     // ═════════════ GAME MODE ═════════════
-    readonly property string gamingScript: Quickshell.env("HOME") + "/.config/hypr-dew/scripts/dew-gaming.sh"
+    readonly property string gamingScript: Quickshell.env("HOME") + "/.config/dew/scripts/dew-gaming.sh"
     property bool gamingApplied: false
     onGamingChanged: gamingApply.restart()
     Timer {
@@ -4712,7 +4712,7 @@ Scope {
                 '  t="$tc/$(printf "%s:%s" "$v" "$(stat -c %Y "$v" 2>/dev/null)" | md5sum | cut -c1-16).jpg"',
                 '  if [ ! -s "$t" ]; then ffmpeg -loglevel error -y -ss 1 -i "$v" -frames:v 1 -vf "scale=360:-2" "$t" </dev/null >/dev/null 2>&1; fi',
                 '  [ -s "$t" ] && printf "T:%s\\t%s\\n" "$v" "$t"',
-                '  w="${t%.jpg}.webp"; if [ ! -s "$w" ] && [ -x "$HOME/.config/hypr-dew/scripts/dew-setwall.sh" ]; then setsid nice -n 15 "$HOME/.config/hypr-dew/scripts/dew-setwall.sh" --prepare "$v" >/dev/null 2>&1 </dev/null & fi',
+                '  w="${t%.jpg}.webp"; if [ ! -s "$w" ] && [ -x "$HOME/.config/dew/scripts/dew-setwall.sh" ]; then setsid nice -n 15 "$HOME/.config/dew/scripts/dew-setwall.sh" --prepare "$v" >/dev/null 2>&1 </dev/null & fi',
                 'done'
             ].join("\n");
             wpThumbBuild.command = ["sh", "-c", script, "sh"].concat(videos);
@@ -4753,13 +4753,13 @@ Scope {
         root.wpRebuild();
     }
     function wpIsVideo(p) { return /[.](mp4|webm|mkv|mov|m4v)$/i.test(p || ""); }
-    readonly property string setwallScript: Quickshell.env("HOME") + "/.config/hypr-dew/scripts/dew-setwall.sh"
+    readonly property string setwallScript: Quickshell.env("HOME") + "/.config/dew/scripts/dew-setwall.sh"
     // ── light / dark wallpaper pairs (macOS "Automatic / Light / Dark / Dynamic") ──
     property string wallpaperAppearance: "auto"     // auto (follows Dark Mode) | light | dark | dynamic (time of day)
     property string wpPairLight: ""
     property string wpPairDark: ""
     readonly property bool wpHasPair: wpPairLight !== "" && wpPairDark !== ""
-    readonly property string dynwallScript: Quickshell.env("HOME") + "/.config/hypr-dew/scripts/dew-dynwall.sh"
+    readonly property string dynwallScript: Quickshell.env("HOME") + "/.config/dew/scripts/dew-dynwall.sh"
     // "<name>-Light.ext" ↔ "<name>-Dark.ext" in the same folder (from the folder scan)
     function wpPairOf(path) {
         var m = /^(.*[-_ ])(light|dark)(\.[a-z0-9]+)$/i.exec(path || "");
