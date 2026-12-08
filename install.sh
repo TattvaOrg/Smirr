@@ -517,10 +517,9 @@ install_extra_sources() {
                 missing=("${missing[@]/quickshell}")
             fi
             for p in "${missing[@]}"; do [ -n "$p" ] && MANUAL_LIST+=("$p"); done
-            printf '%s\n' "${missing[@]}" | grep -qx hyprland && warn "hyprland is not in your repositories: see https://wiki.hyprland.org"
             ;;
         apt)
-            warn "not in the Debian/Ubuntu repositories: ${missing[*]}. Build them from source: https://quickshell.org and https://wiki.hyprland.org"
+            warn "not in the Debian/Ubuntu repositories: ${missing[*]}. Build quickshell from source: https://quickshell.org"
             MANUAL_LIST+=("${missing[@]}") ;;
     esac
 }
@@ -907,7 +906,7 @@ diagnose_log() { # diagnose_log <log text>
         found=1; say "    -> another notification daemon (dunst / mako / swaync) is running: stop it (bash install.sh offers to)"
     fi
     if text_has "$t" 'could not connect to display|failed to create wl_display|no wayland|wayland.*(no|not).*(compositor|display|socket)'; then
-        found=1; say "    -> DewShell needs a running Hyprland (Wayland) session: start it from inside Hyprland"
+        found=1; say "    -> DewShell needs a running Niri / Wayland session: start it from inside Niri"
     fi
     if text_has "$t" 'undefined symbol|cannot open shared object|error while loading shared libraries|version .* not found'; then
         found=1; say "    -> a library mismatch, usually after a partial system upgrade: run  sudo pacman -Syu  (and rebuild quickshell if it comes from the AUR)"
@@ -1463,13 +1462,8 @@ fi
 
 # ── environment: the variables Qt and Quickshell need, whatever started this script ──
 export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
-if [ -n "${NIRI_SOCKET:-}" ]; then
-    export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-niri}"
-    export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-niri}"
-else
-    export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-Hyprland}"
-    export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-Hyprland}"
-fi
+export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-niri}"
+export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-niri}"
 export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland}"
 # graphics settings this script picked by itself after crashes (lowest priority), then your own settings, which win
 if [ -f "$AUTO" ]; then set -a; . "$AUTO"; set +a; fi
@@ -2023,7 +2017,7 @@ if [ "$GUI" = yes ] && [ "$DEPS_ONLY" != 1 ] && [ "$SKIP_DEPS" != 1 ] && gui_pos
 [ "$SKIP_DEPS" = 1 ] || check_deps
 [ "$DEPS_ONLY" = 1 ] || maybe_offer_gui     # quickshell may have just been installed above
 if [ "$GUI" = yes ] && ! gui_possible; then
-    warn "the graphical installer needs quickshell and a running Hyprland session: continuing in the terminal"
+    warn "the graphical installer needs quickshell and a running Wayland session: continuing in the terminal"
     GUI=no
 fi
 if [ "$DEPS_ONLY" = 1 ]; then enable_services; write_env_template; ensure_dirs; ok "dependencies done"; exit 0; fi
@@ -2127,5 +2121,5 @@ elif [ "$NO_START" = 1 ]; then
 elif [ -n "${WAYLAND_DISPLAY:-}" ]; then
     if confirm "Start DewShell now?" y; then start_and_verify || true; fi
 else
-    say "  Not inside a Wayland session: log in to Hyprland and DewShell starts by itself."
+    say "  Not inside a Wayland session: log in to Niri / lniri and DewShell starts by itself."
 fi
