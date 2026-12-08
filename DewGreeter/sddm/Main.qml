@@ -18,24 +18,39 @@ Rectangle {
     property color accent: (config && config.accent) ? String(config.accent) : "#0A84FF"
 
     property int userIdx: Math.max(0, userModel ? userModel.lastIndex : 0)
-    property int sessionIdx: pickDefaultSession()
+    property int sessionIdx: 0
+    property int sessionTick: 0
+    property bool sessionMenuOpen: false
     property string message: ""
     property bool busy: false
     property int fails: 0
     property var now: new Date()
 
-    function pickDefaultSession() {
-        if (!sessionModel) return 0;
+    function syncDefaultSession() {
+        sessionTick++;
+        if (!sessionModel) return;
         var count = sessionModel.rowCount();
+        if (count <= 0) return;
         if (sessionModel.lastIndex >= 0 && sessionModel.lastIndex < count) {
-            return sessionModel.lastIndex;
+            sessionIdx = sessionModel.lastIndex;
+            return;
         }
         for (var i = 0; i < count; i++) {
             var idx = sessionModel.index(i, 0);
             var nm = String(sessionModel.data(idx, Qt.DisplayRole) || "");
-            if (/l?niri/i.test(nm)) return i;
+            if (/l?niri/i.test(nm)) {
+                sessionIdx = i;
+                return;
+            }
         }
-        return 0;
+        sessionIdx = 0;
+    }
+
+    Connections {
+        target: sessionModel
+        function onRowsInserted() { root.syncDefaultSession(); }
+        function onModelReset() { root.syncDefaultSession(); }
+        function onDataChanged() { root.sessionTick++; }
     }
 
     function currentUserName() {
@@ -60,9 +75,11 @@ Rectangle {
     }
 
     function currentSessionName() {
-        if (!sessionModel || sessionModel.rowCount() === 0) return "Niri";
-        var idx = sessionModel.index(sessionIdx, 0);
-        return String(sessionModel.data(idx, Qt.DisplayRole) || "Niri");
+        var _t = sessionTick;
+        if (!sessionModel || sessionModel.rowCount() === 0) return "Session";
+        var i = Math.max(0, Math.min(sessionIdx, sessionModel.rowCount() - 1));
+        var idx = sessionModel.index(i, 0);
+        return String(sessionModel.data(idx, Qt.DisplayRole) || "Session");
     }
 
     function submit() {
@@ -120,34 +137,142 @@ Rectangle {
         color: "#22000000"
     }
 
-    // Top-right session pill
-    Row {
+    // Click-away overlay when session menu is open
+    MouseArea {
+        anchors.fill: parent
+        visible: root.sessionMenuOpen
+        z: 9
+        onClicked: {
+            root.sessionMenuOpen = false;
+            passInput.forceActiveFocus();
+        }
+    }
+
+    // Top-right session selector pill + dropdown menu
+    Item {
+        id: sessionPicker
+        z: 10
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: 28 * root.u
-        spacing: 10 * root.u
+        width: sessPill.width
+        height: sessPill.height
 
         Rectangle {
+            id: sessPill
             height: 32 * root.u
-            width: sessLbl.implicitWidth + 28 * root.u
+            width: sessRow.implicitWidth + 24 * root.u
             radius: height / 2
-            color: Qt.rgba(1, 1, 1, 0.14)
+            color: sessMa.containsMouse || root.sessionMenuOpen ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.14)
             border.width: 1
-            border.color: Qt.rgba(1, 1, 1, 0.24)
-            Text {
-                id: sessLbl
+            border.color: Qt.rgba(1, 1, 1, 0.26)
+
+            Row {
+                id: sessRow
                 anchors.centerIn: parent
-                text: root.currentSessionName()
-                color: "#f2f5fa"
-                font.family: root.famBold
-                font.pixelSize: 13 * root.u
+                spacing: 6 * root.u
+                Text {
+                    text: root.currentSessionName()
+                    color: "#f2f5fa"
+                    font.family: root.famBold
+                    font.pixelSize: 13 * root.u
+                }
+                Text {
+                    text: root.sessionMenuOpen ? "▴" : "▾"
+                    color: "#d0d8e8"
+                    font.family: root.fam
+                    font.pixelSize: 11 * root.u
+                    anchors.verticalCenter: parent.verticalCenter
+                }
             }
+
             MouseArea {
+                id: sessMa
                 anchors.fill: parent
+                hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
-                    if (sessionModel && sessionModel.rowCount() > 1) {
-                        root.sessionIdx = (root.sessionIdx + 1) % sessionModel.rowCount();
+                    if (sessionModel && sessionModel.rowCount() > 0) {
+                        root.sessionMenuOpen = !root.sessionMenuOpen;
+                    }
+                }
+            }
+        }
+
+        // Dropdown menu listing every available session
+        Rectangle {
+            id: sessMenu
+            visible: root.sessionMenuOpen && sessionModel && sessionModel.rowCount() > 0
+            anchors.top: sessPill.bottom
+            anchors.topMargin: 8 * root.u
+            anchors.right: sessPill.right
+            width: 220 * root.u
+            height: sessMenuCol.implicitHeight + 12 * root.u
+            radius: 14 * root.u
+            color: "#d8161a26"
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.22)
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                shadowEnabled: true
+                shadowBlur: 0.75
+                shadowOpacity: 0.45
+                shadowVerticalOffset: 8
+            }
+
+            Column {
+                id: sessMenuCol
+                x: 6 * root.u
+                y: 6 * root.u
+                width: sessMenu.width - 12 * root.u
+                spacing: 2 * root.u
+
+                Repeater {
+                    model: sessionModel
+                    delegate: Rectangle {
+                        required property int index
+                        required property string name
+                        width: sessMenuCol.width
+                        height: 30 * root.u
+                        radius: 8 * root.u
+                        readonly property bool selected: index === root.sessionIdx
+                        color: itemMa.containsMouse ? root.accent : (selected ? Qt.rgba(1, 1, 1, 0.12) : "transparent")
+
+                        Row {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10 * root.u
+                            anchors.rightMargin: 10 * root.u
+                            spacing: 8 * root.u
+
+                            Text {
+                                width: 12 * root.u
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: selected ? "✓" : ""
+                                color: "#ffffff"
+                                font.family: root.famBold
+                                font.pixelSize: 12 * root.u
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: name
+                                color: "#ffffff"
+                                font.family: selected ? root.famBold : root.fam
+                                font.pixelSize: 13 * root.u
+                            }
+                        }
+
+                        MouseArea {
+                            id: itemMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.sessionIdx = index;
+                                root.sessionTick++;
+                                root.sessionMenuOpen = false;
+                                passInput.forceActiveFocus();
+                            }
+                        }
                     }
                 }
             }
@@ -526,5 +651,8 @@ Rectangle {
         }
     }
 
-    Component.onCompleted: passInput.forceActiveFocus()
+    Component.onCompleted: {
+        syncDefaultSession();
+        passInput.forceActiveFocus();
+    }
 }
