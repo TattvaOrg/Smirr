@@ -5,7 +5,11 @@
 spawn-at-startup "awww-daemon"
 spawn-at-startup "sh" "-c" "~/.local/bin/dew start"
 
-// Place wallpaper daemons in the Niri / lniri backdrop so the wallpaper shows behind all workspaces & Overview
+// Place wallpaper daemons in the Niri / lniri backdrop and keep workspaces transparent so one wallpaper shows everywhere
+layout {
+    background-color "transparent"
+}
+
 layer-rule {
     match namespace="^(awww|awww-daemon|swww|swww-daemon|mpvpaper|swaybg)$"
     place-within-backdrop true
