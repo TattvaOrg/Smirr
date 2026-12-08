@@ -147,14 +147,14 @@ Scope {
 
     // what each package is for (same groups as the shell's own Install Dependencies window)
     readonly property var groups: [
-        { name: "The shell", about: "Quickshell, Hyprland, Qt and the tools the shell itself uses",
-          pkgs: ["quickshell", "hyprland", "qt6-declarative", "qt6-wayland", "qt6-svg", "qt6-shadertools", "mesa", "curl", "tar", "xdg-utils", "jq", "rsync", "python"] },
+        { name: "The shell", about: "Quickshell, Niri, Qt and the tools the shell itself uses",
+          pkgs: ["quickshell", "niri", "qt6-declarative", "qt6-wayland", "qt6-svg", "qt6-shadertools", "mesa", "curl", "tar", "xdg-utils", "jq", "rsync", "python"] },
         { name: "Pictures, video and wallpapers", about: "Wallpapers, animated wallpapers, thumbnails and pictures",
           pkgs: ["awww", "mpvpaper", "ffmpeg", "imagemagick", "inotify-tools"] },
-        { name: "Screenshots and recording", about: "Screenshots, screen recording, the colour picker and clipboard history",
-          pkgs: ["grim", "slurp", "wf-recorder", "hyprpicker", "wl-clipboard", "cliphist", "xdg-desktop-portal-hyprland"] },
-        { name: "System controls", about: "Sound, brightness, Bluetooth, Wi-Fi, Internet Sharing, power, the lock screen and Night Shift",
-          pkgs: ["pipewire", "wireplumber", "pipewire-pulse", "brightnessctl", "bluez-utils", "util-linux", "networkmanager", "iw", "power-profiles-daemon", "hypridle", "hyprlock", "hyprsunset", "libnotify", "zenity", "polkit"] },
+        { name: "Screenshots and recording", about: "Screenshots, screen recording and clipboard history",
+          pkgs: ["grim", "slurp", "wf-recorder", "wl-clipboard", "cliphist", "xdg-desktop-portal-gtk"] },
+        { name: "System controls", about: "Sound, brightness, Bluetooth, Wi-Fi, Internet Sharing, power and notifications",
+          pkgs: ["pipewire", "wireplumber", "pipewire-pulse", "brightnessctl", "bluez-utils", "util-linux", "networkmanager", "iw", "power-profiles-daemon", "libnotify", "zenity", "polkit"] },
         { name: "Look and apps", about: "Fonts, emoji, icons, the terminal and About This Linux",
           pkgs: ["inter-font", "noto-fonts", "noto-fonts-emoji", "papirus-icon-theme", "kitty", "fastfetch"] }
     ]
@@ -573,7 +573,7 @@ Scope {
         readonly property var panes: [
             { id: "install",   sec: 1, name: "Install",      glyph: "↓", c1: "#3D9BFF", c2: "#0A6CFF", keys: "install shell dewlock login screen options channel release main autostart keybinds glass low power" },
             { id: "login",     sec: 1, name: "Login Screen",  glyph: "→", c1: "#A06BFF", c2: "#7A3FEA", keys: "login screen greeter greetd display manager sddm gdm lightdm boot password sign in dewlock" },
-            { id: "deps",      sec: 1, name: "Dependencies", glyph: "≡", c1: "#FFB340", c2: "#FF9500", keys: "packages pacman aur missing libraries fonts quickshell hyprland terminal" },
+            { id: "deps",      sec: 1, name: "Dependencies", glyph: "≡", c1: "#FFB340", c2: "#FF9500", keys: "packages pacman aur missing libraries fonts quickshell niri terminal" },
             { id: "updates",   sec: 2, name: "Updates",      glyph: "↻", c1: "#8E8E93", c2: "#636366", keys: "update check version latest rollback roll back" },
             { id: "doctor",    sec: 2, name: "Doctor",       glyph: "+", c1: "#4CD964", c2: "#28A745", keys: "diagnose problems fix check log environment services shaders" },
             { id: "tools",     sec: 3, name: "Tools",        glyph: "⚙", c1: "#8E8E93", c2: "#636366", keys: "start stop restart lock screen test bind help environment env config backups folder low power" },
@@ -753,7 +753,7 @@ Scope {
                         hoverEnabled: true
                         onClicked: mouse => {
                             if (mouse.x < 22) Qt.quit();
-                            else if (mouse.x < 44) root.shellDetached("hyprctl dispatch movetoworkspacesilent special:installer >/dev/null 2>&1");
+                            else if (mouse.x < 44) win.showMinimized();
                             // full screen is greyed out: the window has a fixed size
                         }
                     }
@@ -1045,8 +1045,8 @@ Scope {
                         SSwitch { checked: root.optLogin && root.optLock; enabled: root.optLock; onToggled: v => root.optLogin = v }
                     }
                     SRow {
-                        title: "Hyprland autostart and keybinds"
-                        subtitle: "Adds the DewShell block to your Hyprland config"
+                        title: "Niri autostart and keybinds"
+                        subtitle: "Adds the DewShell snippet to your Niri / lniri config"
                         SSwitch { checked: root.optAutostart; onToggled: v => root.optAutostart = v }
                     }
                     SRow {
@@ -1228,7 +1228,7 @@ Scope {
                 SCard {
                     SRow {
                         title: "Check the setup"
-                        subtitle: "Looks at the environment, QML modules, services, wallpaper, shaders, Hyprland and the last start log, and explains what is wrong."
+                        subtitle: "Looks at the environment, QML modules, services, wallpaper, shaders, Niri and the last start log, and explains what is wrong."
                         Row {
                             spacing: 8
                             SButton { text: "Open Start Log"; onClicked: root.openPath(root.stateDir + "/DewShell.log") }
@@ -1248,7 +1248,7 @@ Scope {
                 spacing: 10
                 SLabel { header: true; text: "DewShell" }
                 SCard {
-                    SRow { title: "Start"; subtitle: "Runs the shell in your Hyprland session"; SButton { main: true; text: "Start"; onClicked: root.startShell() } }
+                    SRow { title: "Start"; subtitle: "Runs the shell in your Niri session"; SButton { main: true; text: "Start"; onClicked: root.startShell() } }
                     SRow { title: "Restart"; subtitle: "Stops the shell and starts it again"; SButton { text: "Restart"; onClicked: root.restartShell() } }
                     SRow { title: "Stop"; subtitle: "Quits the running shell"; SButton { text: "Stop"; destructive: true; onClicked: root.stopShell() } }
                     SRow { title: "Lock Screen"; subtitle: "Try DewLock"; SButton { text: "Lock Now"; onClicked: root.shellDetached("sh " + root.q(root.home + "/.config/quickshell/DewLock/lock-via-ipc.sh")) } }
@@ -1261,9 +1261,9 @@ Scope {
                 }
                 SLabel { header: true; text: "Configuration" }
                 SCard {
-                    SRow { title: "Bind Help"; subtitle: "How the keybinds are written in the Hyprland config"; SButton { text: "Open"; onClicked: root.openPath(root.bindHelpUrl) } }
+                    SRow { title: "Bind Help"; subtitle: "How the keybinds are written in the Niri config"; SButton { text: "Open"; onClicked: root.openPath(root.bindHelpUrl) } }
                     SRow { title: "Environment File"; subtitle: "~/.config/dew/env"; SButton { text: "Edit"; onClicked: root.shellDetached("mkdir -p ~/.config/dew; touch ~/.config/dew/env; xdg-open ~/.config/dew/env") } }
-                    SRow { title: "Hyprland Config Folder"; SButton { text: "Open"; onClicked: root.openPath(root.home + "/.config/hypr") } }
+                    SRow { title: "Niri Config Folder"; SButton { text: "Open"; onClicked: root.openPath(root.home + "/.config/niri") } }
                     SRow { title: "Backups"; subtitle: "Where updates and uninstall keep older versions"; SButton { text: "Open"; onClicked: root.openPath(root.dataDir + "/backups") } }
                     SRow {
                         title: "Low-Power Settings"
