@@ -127,8 +127,9 @@ Rectangle {
         id: wallImg
         anchors.fill: parent
         source: root.wallpaperPath !== "" ? ("file://" + root.wallpaperPath) : ""
+        cache: false
         fillMode: Image.PreserveAspectCrop
-        asynchronous: true
+        asynchronous: false
         visible: status === Image.Ready
     }
 

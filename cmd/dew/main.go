@@ -607,6 +607,14 @@ func main() {
 			pj = os.Args[3]
 		}
 		os.Exit(cmdJSONMerge(fp, pj))
+	case "set-login-wallpaper":
+		wp := ""
+		if len(os.Args) > 2 {
+			wp = os.Args[2]
+		}
+		os.Exit(cmdSetLoginWallpaper(p, wp))
+	case "get-login-wallpaper":
+		os.Exit(cmdGetLoginWallpaper(p))
 	case "-h", "--help", "help", "":
 		printHelp()
 	default:

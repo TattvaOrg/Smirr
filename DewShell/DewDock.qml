@@ -3515,22 +3515,39 @@ Scope {
                 id: lockPane
                 spacing: 10
                 property string slot: "top"
-                property bool syncing: false
-                property string syncNotice: ""
-                property string syncOutput: ""
-                Component.onCompleted: slotGet.running = true
+                property bool selectingLoginWall: false
+                property string loginWallpaper: ""
+                property int loginWallVer: 0
+                property string loginWallNotice: ""
+                Component.onCompleted: { slotGet.running = true; loginWallGet.running = true; }
                 Process { id: slotGet; command: ["sh", "-c", "jq -r '.mediaSlot // \"top\"' \"$HOME/.config/dewlock/settings.json\" 2>/dev/null || echo top"]
                           stdout: StdioCollector { onStreamFinished: lockPane.slot = text.trim() === "bottom" ? "bottom" : "top" } }
                 Process {
-                    id: wallpaperSyncProc
-                    command: ["bash", Quickshell.env("DEW_INSTALL_SH") || (Quickshell.env("HOME") + "/.local/bin/dew-install"), "--login-sync"]
-                    stdout: SplitParser { onRead: d => { var line = String(d).trim(); if (line) lockPane.syncOutput = line; } }
-                    stderr: SplitParser { onRead: d => { var line = String(d).trim(); if (line) lockPane.syncOutput = line; } }
+                    id: loginWallGet
+                    command: [Quickshell.env("HOME") + "/.local/bin/dew", "get-login-wallpaper"]
+                    stdout: StdioCollector { onStreamFinished: { var p = text.trim(); if (p !== "") lockPane.loginWallpaper = p; } }
+                }
+                Process {
+                    id: loginWallPickProc
+                    command: ["sh", "-c",
+                        "f=$(zenity --file-selection --title='Choose login wallpaper' --file-filter='Images | *.png *.jpg *.jpeg *.webp' 2>/dev/null || kdialog --getopenfilename \"$HOME/Pictures\" 'image/png image/jpeg image/webp' 2>/dev/null); "
+                        + "[ -n \"$f\" ] || exit 0; "
+                        + "\"$HOME/.local/bin/dew\" set-login-wallpaper \"$f\""]
+                    stdout: StdioCollector {
+                        onStreamFinished: {
+                            var p = text.trim();
+                            if (p !== "") {
+                                lockPane.loginWallpaper = p;
+                                lockPane.loginWallVer++;
+                                lockPane.loginWallNotice = I18n.tr("Login screen wallpaper updated.");
+                            }
+                        }
+                    }
                     onExited: (code, status) => {
-                        lockPane.syncing = false;
-                        lockPane.syncNotice = code === 0
-                            ? I18n.tr("The login screen now shows your current wallpaper and picture.")
-                            : I18n.tr("Wallpaper sync failed") + (lockPane.syncOutput !== "" ? ": " + lockPane.syncOutput : ".");
+                        lockPane.selectingLoginWall = false;
+                        if (code !== 0 && lockPane.loginWallNotice === "") {
+                            lockPane.loginWallNotice = I18n.tr("Could not update login screen wallpaper.");
+                        }
                     }
                 }
                 SCard {
@@ -3557,32 +3574,57 @@ Scope {
                         SSwitch { t: pal; checked: root.bar ? root.bar.use24h : true; onToggled: v => { if (root.bar) root.bar.use24h = v; } }
                     }
                     SRow {
-                        t: pal; title: I18n.tr("Sync wallpaper and picture")
-                        subtitle: I18n.tr("Copies your wallpaper, picture, name and clock look for the login screen. DewShell also does this after every login")
-                        SButton {
-                            t: pal
-                            text: lockPane.syncing ? I18n.tr("Syncing…") : I18n.tr("Sync Now")
-                            enabled: !lockPane.syncing
-                            onClicked: {
-                                lockPane.syncNotice = "";
-                                lockPane.syncOutput = "";
-                                lockPane.syncing = true;
-                                wallpaperSyncProc.running = true;
+                        t: pal; title: I18n.tr("Login screen wallpaper")
+                        subtitle: I18n.tr("Shown behind the SDDM login screen on boot")
+                        Row {
+                            spacing: 10
+                            Rectangle {
+                                width: 96; height: 54; radius: 8
+                                color: pal.ctrl
+                                border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.16)
+                                clip: true
+                                anchors.verticalCenter: parent.verticalCenter
+                                Image {
+                                    anchors.fill: parent
+                                    cache: false
+                                    fillMode: Image.PreserveAspectCrop
+                                    sourceSize: Qt.size(192, 108)
+                                    source: lockPane.loginWallpaper !== "" ? ("file://" + lockPane.loginWallpaper + "?" + lockPane.loginWallVer) : ""
+                                    visible: status === Image.Ready
+                                }
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: parent.children[0].status !== Image.Ready
+                                    text: I18n.tr("None")
+                                    color: pal.text2
+                                    font.family: pal.fam
+                                    font.pixelSize: 11
+                                }
+                            }
+                            SButton {
+                                t: pal
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: lockPane.selectingLoginWall ? I18n.tr("Selecting…") : I18n.tr("Select…")
+                                enabled: !lockPane.selectingLoginWall
+                                onClicked: {
+                                    lockPane.loginWallNotice = "";
+                                    lockPane.selectingLoginWall = true;
+                                    loginWallPickProc.running = true;
+                                }
                             }
                         }
                     }
                     SRow {
-                        t: pal; title: I18n.tr("Greetd service")
-                        subtitle: I18n.tr("Restarting greetd may interrupt your current session; sudo runs in a terminal")
+                        t: pal; title: I18n.tr("SDDM service")
+                        subtitle: I18n.tr("Restarting SDDM ends your current session; sudo runs in a terminal")
                         SButton {
                             t: pal
-                            text: I18n.tr("Restart Greetd")
-                            onClicked: root.openTerminalCommand("sudo systemctl restart greetd")
+                            text: I18n.tr("Restart SDDM")
+                            onClicked: root.openTerminalCommand("sudo systemctl restart sddm")
                         }
                     }
                 }
-                ProgressBar { visible: lockPane.syncing; indeterminate: true }
-                SLabel { t: pal; visible: lockPane.syncNotice !== ""; text: lockPane.syncNotice }
+                SLabel { t: pal; visible: lockPane.loginWallNotice !== ""; text: lockPane.loginWallNotice }
                 // ── Clock ──
                 // the clock fonts, loaded straight from their files so the previews never fall back to another face
                 FontLoader { id: fNunito; source: "file://" + Quickshell.env("HOME") + "/.local/share/fonts/Nunito/Nunito.ttf" }
