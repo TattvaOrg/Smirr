@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dew Settings
+GenericName=System Settings
+Comment=Configure DewShell, displays, wallpaper, lock screen, and desktop
+Exec=sh -c "$HOME/.local/bin/dew settings"
+Icon=dew-settings
+Terminal=false
+Categories=Settings;System;DesktopSettings;
+Keywords=settings;preferences;dew;dewshell;wallpaper;lock;display;dock;bar;
+StartupNotify=false

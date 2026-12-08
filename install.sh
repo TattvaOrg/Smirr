@@ -1641,8 +1641,13 @@ install_helper_tree() { # install_helper_tree <helper source folder>
     if [ -d "$src/icons" ]; then
         mkdir -p "$ICONS_DIR"
         for f in "$src"/icons/*.svg; do [ -f "$f" ] && { cp -f "$f" "$ICONS_DIR/"; n=$((n+1)); }; done
-        [ "$n" -gt 0 ] && { ok "$n icon(s) -> $ICONS_DIR"; have gtk-update-icon-cache && gtk-update-icon-cache -q -t "$DATA_HOME/icons/hicolor" >/dev/null 2>&1 || true; }
     fi
+    if [ -f "$DEST/assets/dew-logo.png" ]; then
+        mkdir -p "$DATA_HOME/icons/hicolor/256x256/apps"
+        cp -f "$DEST/assets/dew-logo.png" "$DATA_HOME/icons/hicolor/256x256/apps/dew-settings.png"
+        n=$((n+1))
+    fi
+    [ "$n" -gt 0 ] && { ok "$n icon(s) -> $ICONS_DIR"; have gtk-update-icon-cache && gtk-update-icon-cache -q -t "$DATA_HOME/icons/hicolor" >/dev/null 2>&1 || true; }
     # Apple emoji font preference
     if [ -f "$src/75-apple-emoji.conf" ]; then
         mkdir -p "$FONTCONF_DIR"; cp -f "$src/75-apple-emoji.conf" "$FONTCONF_DIR/"
