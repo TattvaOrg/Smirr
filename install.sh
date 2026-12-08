@@ -1944,76 +1944,39 @@ add_autostart() {
     for niri_dir in "$cfg_root/niri" "$cfg_root/lniri"; do
         if [ -d "$niri_dir" ] || [ "$niri_dir" = "$cfg_root/niri" ] || { [ "$niri_dir" = "$cfg_root/lniri" ] && have lniri; }; then
             mkdir -p "$niri_dir"
+            local kdl_src=""
             if [ -f "$SRC_ROOT/niri-dew/dew.kdl" ]; then
-                cp -f "$SRC_ROOT/niri-dew/dew.kdl" "$niri_dir/dew.kdl"
+                kdl_src="$SRC_ROOT/niri-dew/dew.kdl"
+            elif [ -f "$SRC_ROOT/dew.kdl" ]; then
+                kdl_src="$SRC_ROOT/dew.kdl"
+            fi
+            if [ -n "$kdl_src" ]; then
+                cp -f "$kdl_src" "$niri_dir/dew.kdl"
+                ok "Niri config snippet -> $niri_dir/dew.kdl"
+                if [ ! -f "$niri_dir/config.kdl" ]; then
+                    if [ -f /etc/niri/config.kdl ]; then
+                        cp -f /etc/niri/config.kdl "$niri_dir/config.kdl"
+                    elif [ -f /usr/share/doc/niri/default-config.kdl ]; then
+                        cp -f /usr/share/doc/niri/default-config.kdl "$niri_dir/config.kdl"
+                    else
+                        : > "$niri_dir/config.kdl"
+                    fi
+                fi
+                if [ -f "$niri_dir/config.kdl" ] && ! grep -qF 'dew.kdl' "$niri_dir/config.kdl"; then
+                    printf '\ninclude "dew.kdl"\n' >> "$niri_dir/config.kdl"
+                    ok "Added include \"dew.kdl\" to $niri_dir/config.kdl"
+                fi
+                if [ -f "$niri_dir/config.kdl" ]; then
+                    if have lniri; then
+                        lniri validate -c "$niri_dir/config.kdl" >/dev/null 2>&1 \
+                            || warn "lniri validate reported a warning for $niri_dir/config.kdl (check with: lniri validate)"
+                    elif have niri; then
+                        niri validate -c "$niri_dir/config.kdl" >/dev/null 2>&1 \
+                            || warn "niri validate reported a warning for $niri_dir/config.kdl (check with: niri validate)"
+                    fi
+                fi
             else
-                cat > "$niri_dir/dew.kdl" <<'DEW_KDL_EOF'
-// DewShell configuration snippet for Niri
-// Include this in your ~/.config/niri/config.kdl with:
-//   include "dew.kdl"
-
-spawn-at-startup "awww-daemon"
-spawn-at-startup "sh" "-c" "~/.local/bin/dew start"
-
-layout {
-    background-color "transparent"
-}
-
-overview {
-    workspace-shadow {
-        off
-    }
-}
-
-layer-rule {
-    match namespace="^awww-daemon$"
-    place-within-backdrop true
-}
-
-// Float DewShell's Settings window with macOS-like floating dimensions (lniri)
-window-rule {
-    match app-id=r#"^(org\.quickshell|dev\.noctalia\.noctalia-qs)$"# title=r#"^dew Settings$"#
-    window-floating {
-        width 900
-        height 600
-    }
-}
-
-binds {
-    Mod+Space { spawn "qs" "-c" "DewShell" "ipc" "call" "spotlight" "toggle"; }
-    Mod+Z { spawn "qs" "-c" "DewShell" "ipc" "call" "settings" "toggle"; }
-    Mod+V { spawn "qs" "-c" "DewShell" "ipc" "call" "spotlight" "clipboard"; }
-    Mod+Period { spawn "qs" "-c" "DewShell" "ipc" "call" "spotlight" "emoji"; }
-    Mod+L { spawn "sh" "-c" "~/.config/quickshell/DewLock/lock-via-ipc.sh"; }
-
-    // DewShell Alt+Tab window switcher
-    Alt+Tab { spawn "qs" "-c" "DewShell" "ipc" "call" "switcher" "next"; }
-    Alt+Shift+Tab { spawn "qs" "-c" "DewShell" "ipc" "call" "switcher" "prev"; }
-}
-DEW_KDL_EOF
-            fi
-            ok "Niri config snippet -> $niri_dir/dew.kdl"
-            if [ ! -f "$niri_dir/config.kdl" ]; then
-                if [ -f /etc/niri/config.kdl ]; then
-                    cp -f /etc/niri/config.kdl "$niri_dir/config.kdl"
-                elif [ -f /usr/share/doc/niri/default-config.kdl ]; then
-                    cp -f /usr/share/doc/niri/default-config.kdl "$niri_dir/config.kdl"
-                else
-                    : > "$niri_dir/config.kdl"
-                fi
-            fi
-            if [ -f "$niri_dir/config.kdl" ] && ! grep -qF 'dew.kdl' "$niri_dir/config.kdl"; then
-                printf '\ninclude "dew.kdl"\n' >> "$niri_dir/config.kdl"
-                ok "Added include \"dew.kdl\" to $niri_dir/config.kdl"
-            fi
-            if [ -f "$niri_dir/config.kdl" ]; then
-                if have lniri; then
-                    lniri validate -c "$niri_dir/config.kdl" >/dev/null 2>&1 \
-                        || warn "lniri validate reported a warning for $niri_dir/config.kdl (check with: lniri validate)"
-                elif have niri; then
-                    niri validate -c "$niri_dir/config.kdl" >/dev/null 2>&1 \
-                        || warn "niri validate reported a warning for $niri_dir/config.kdl (check with: niri validate)"
-                fi
+                warn "dew.kdl not found in $SRC_ROOT; skipping $niri_dir/dew.kdl"
             fi
         fi
     done
