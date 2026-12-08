@@ -236,7 +236,8 @@ Scope {
         "org.gnome.Nautilus", "org.kde.dolphin", "thunar",
         "firefox", "zen", "chromium", "google-chrome",
         "kitty", "com.mitchellh.ghostty", "Alacritty", "foot",
-        "code", "discord", "spotify", "steam", "obsidian"
+        "code", "discord", "spotify", "steam", "obsidian",
+        "dew-settings"
     ]   // used until you change pins from the dock; unknown ids are skipped
     property var pinned: defaultPinned
     // ──────────────────────────────────
@@ -4572,6 +4573,7 @@ Scope {
 
     function iconSrc(icon) {
         if (!icon) return Quickshell.iconPath("application-x-executable");
+        if (icon === "dew-settings" || icon === "dew-logo") return "file://" + logoPath;
         if (icon.charAt(0) === "/") return "file://" + icon;
         return Quickshell.iconPath(icon, "application-x-executable");
     }
@@ -4658,7 +4660,13 @@ Scope {
     }
 
     // DewShell's own windows all have the app id "org.quickshell": the Clock window counts as the Clock app
-    function appOf(tl) { return (tl.appId === "org.quickshell" && tl.title === "Clock") ? "dew-clock" : tl.appId; }
+    function appOf(tl) {
+        if (tl.appId === "org.quickshell") {
+            if (tl.title === "Clock") return "dew-clock";
+            if (tl.title === "dew Settings") return "dew-settings";
+        }
+        return tl.appId;
+    }
     function windowsFor(key) {
         var out = [];
         var tls = ToplevelManager.toplevels.values;
@@ -4855,8 +4863,9 @@ Scope {
         for (var x = 0; x < extras.length; x++) {
             var e2 = lookup(extras[x].appId);
             var own = isShellApp(extras[x].appId);
+            var isSettings = extras[x].appId === "dew-settings";
             list.push({ kind: "app", key: extras[x].key, appId: e2 ? e2.id : extras[x].appId,
-                        name: own ? "DewShell" : (e2 ? e2.name : extras[x].appId),
+                        name: own ? "DewShell" : (e2 ? e2.name : (isSettings ? "Dew Settings" : extras[x].appId)),
                         icon: own ? logoPath : (e2 ? e2.icon : extras[x].appId.toLowerCase()),
                         entry: e2, running: true, pinned: false });
         }
