@@ -189,7 +189,7 @@ Rectangle {
         // Avatar
         Item {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 70 * root.u
+            width: 92 * root.u
             height: width
             scale: (passInput.activeFocus || passInput.text.length > 0) ? 1.0 : 0.94
             Behavior on scale { NumberAnimation { duration: 650; easing.type: Easing.OutQuint } }
@@ -204,7 +204,7 @@ Rectangle {
                     text: root.currentUserDisplay().charAt(0).toUpperCase()
                     color: "white"
                     font.family: root.famBold
-                    font.pixelSize: 30 * root.u
+                    font.pixelSize: 38 * root.u
                     font.weight: Font.DemiBold
                 }
             }
