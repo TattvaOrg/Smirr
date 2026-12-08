@@ -20,19 +20,13 @@ layer-rule {
     place-within-backdrop true
 }
 
-// Float DewShell's Settings & Clock windows with macOS-like floating dimensions (lniri / Niri)
+// Float DewShell's Settings window with macOS-like floating dimensions (lniri)
 window-rule {
-    match app-id=r#"^org\.quickshell$"# title=r#"^(dew Settings)$"#
-    open-floating true
-    default-column-width { fixed 860; }
-    default-window-height { fixed 680; }
-}
-
-window-rule {
-    match app-id=r#"^org\.quickshell$"# title=r#"^(Clock)$"#
-    open-floating true
-    default-column-width { fixed 900; }
-    default-window-height { fixed 600; }
+    match app-id=r#"^(org\.quickshell|dev\.noctalia\.noctalia-qs)$"# title=r#"^dew Settings$"#
+    window-floating {
+        width 900
+        height 600
+    }
 }
 
 binds {
