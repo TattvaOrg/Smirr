@@ -46,10 +46,17 @@ install)
         cp -a "$stage/sys/fonts/." "$THEME_DIR.new/fonts/"
     fi
 
-    # Point theme.conf at the user's synced wallpaper/avatar (updated live by dew-greeter-sync without sudo)
+    install -d -m 755 -o root -g root "$VAR"
+    install -d -m 1777 "$VAR/users"
+    install -d -m 1777 "$VAR/sddm"
+
+    # Point theme.conf at the world-readable SDDM wallpaper & user avatar
     if [ -n "$target_user" ]; then
         u_dir="$VAR/users/$target_user"
-        w_val="$u_dir/wallpaper"
+        w_val="$VAR/sddm/wallpaper"
+        if [ ! -f "$w_val" ] && [ -f "$u_dir/wallpaper" ]; then
+            cp -fL "$u_dir/wallpaper" "$w_val" && chmod 644 "$w_val"
+        fi
         a_val="$u_dir/avatar"
         h_val="true"
         if [ -f "$u_dir/profile.json" ] && command -v jq >/dev/null 2>&1; then
@@ -65,8 +72,6 @@ install)
     mv "$THEME_DIR.new" "$THEME_DIR"
 
     install -m 755 -o root -g root "$0" "$APPLY"
-    install -d -m 755 -o root -g root "$VAR"
-    install -d -m 1777 "$VAR/users"
 
     say "  configuring SDDM ($SDDM_CONF)"
     mkdir -p "$SDDM_CONF_DIR"
