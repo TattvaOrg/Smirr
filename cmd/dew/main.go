@@ -527,8 +527,8 @@ Commands:
   doctor           Run full setup diagnostics
   update                Update DewShell
   uninstall             Uninstall DewShell
-  login-screen          Switch display manager to SDDM & apply Dew theme
-  remove-login-screen   Remove Dew SDDM theme & restore previous DM
+  login-window          Switch display manager to SDDM & apply Dew theme
+  remove-login-window   Remove Dew SDDM theme & restore previous DM
   run              Run DewShell in foreground (used by dewshell.service)
 `)
 }
@@ -567,10 +567,10 @@ func main() {
 		os.Exit(runInstaller(p, os.Args[2:]...))
 	case "uninstall":
 		os.Exit(runInstaller(p, "--uninstall"))
-	case "login-screen":
-		os.Exit(runInstaller(p, "--login-screen"))
-	case "remove-login-screen":
-		os.Exit(runInstaller(p, "--remove-login-screen"))
+	case "login-screen", "login-window":
+		os.Exit(runInstaller(p, "--login-window"))
+	case "remove-login-screen", "remove-login-window":
+		os.Exit(runInstaller(p, "--remove-login-window"))
 	case "make-sounds":
 		outDir := ""
 		if len(os.Args) > 2 {

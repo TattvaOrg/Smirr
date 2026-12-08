@@ -208,8 +208,8 @@ while [ $# -gt 0 ]; do
         --no-autostart) SKIP_AUTOSTART=1 ;;
         --no-rules) SKIP_RULES=1 ;;
         --no-lock) SKIP_LOCK=1 ;;
-        --login-screen) LOGIN_ACTION=setup; SKIP_DEPS=1; MODE_FLAG=1 ;;
-        --remove-login-screen) LOGIN_ACTION=remove; SKIP_DEPS=1; MODE_FLAG=1 ;;
+        --login-screen|--login-window) LOGIN_ACTION=setup; SKIP_DEPS=1; MODE_FLAG=1 ;;
+        --remove-login-screen|--remove-login-window) LOGIN_ACTION=remove; SKIP_DEPS=1; MODE_FLAG=1 ;;
         --login-status) LOGIN_ACTION=status; SKIP_DEPS=1; ASSUME_YES=1; MODE_FLAG=1 ;;
         --login-sync) LOGIN_ACTION=sync; SKIP_DEPS=1; ASSUME_YES=1; MODE_FLAG=1 ;;
         --check) CHECK_ONLY=1; SKIP_DEPS=1; MODE_FLAG=1 ;;
@@ -310,8 +310,8 @@ do_uninstall() {
     fi
     remove_auto_update quiet
     remove_niri_include
-    if [ -f "$GREETER_SYS/shell.qml" ]; then
-        warn "the login screen is still set up: run  dew-install --remove-login-screen  first if you want your old login screen back"
+    if [ -f "$SDDM_THEME_DIR/Main.qml" ]; then
+        warn "the Dew SDDM login theme is still set up: run  dew-install --remove-login-window  first if you want your old login screen back"
     fi
     rm -rf "$GREETER_DEST"; rm -f "$LINK_DIR/dew-greeter-sync" "$BIN_DIR/dew-greeter-sync"
     rm -f "$LINK_DIR/dew-update" "$LINK_DIR/dew-start" "$BIN_DIR/dew-update" "$BIN_DIR/dew-start" "$STATE_DIR/state.env"
@@ -2022,12 +2022,40 @@ login_setup() {
     chmod +x "$stage/apply.sh"
     say "  This installs SDDM (if needed), switches your display manager to sddm.service, and applies the Dew SDDM theme (sudo will ask for your password)."
     say "  If anything goes wrong: press Ctrl+Alt+F2, log in, and run  dew-install --remove-login-screen"
-    if [ "$ASSUME_YES" != 1 ] && ! confirm "Continue?" y; then say "  nothing was changed"; return 0; fi
+    local auto="${1:-0}"
+    if [ "$auto" != 1 ] && [ "$ASSUME_YES" != 1 ] && ! confirm "Continue?" y; then say "  nothing was changed"; return 0; fi
     $SUDO sh "$stage/apply.sh" install "$stage" "$(id -un)" || die "the SDDM login screen setup failed"
     sh "$src/dew-greeter-sync" || warn "could not sync your wallpaper and picture: run  dew-install --login-sync"
     ok "SDDM login screen installed with Dew theme: reboot to see it"
     say "  Preview it now:       sddm-greeter-qt6 --test-mode --theme $SDDM_THEME_DIR"
-    say "  Undo it any time:     dew-install --remove-login-screen"
+    say "  Undo it any time:     dew-install --remove-login-window"
+}
+
+using_sddm() {
+    have systemctl || return 1
+    systemctl is-enabled --quiet sddm.service 2>/dev/null && return 0
+    local dm=""
+    dm=$(basename "$(readlink -f /etc/systemd/system/display-manager.service 2>/dev/null || true)" 2>/dev/null || true)
+    [ "$dm" = "sddm.service" ]
+}
+
+maybe_setup_login_window() {
+    [ "$(id -u)" -ne 0 ] || return 0
+    [ -n "${GREETER_ROOT:-}" ] || return 0
+    [ "$ASSUME_YES" = 1 ] && return 0
+    [ -r /dev/tty ] && [ -w /dev/tty ] || return 0
+    detect_pm
+    [ -n "$SUDO" ] || return 0
+    if using_sddm; then
+        step "SDDM detected as default display manager — applying Dew login theme"
+        login_setup 1 || warn "could not apply Dew SDDM theme (run  dew-install --login-window  to retry)"
+    else
+        if confirm "SDDM is not your default display manager. Install SDDM, set it as default, and apply the Dew login theme?" n; then
+            login_setup 1 || warn "could not set up SDDM login theme (run  dew-install --login-window  to retry)"
+        else
+            say "  Login window:        dew-install --login-window   (installs SDDM + applies Dew theme anytime)"
+        fi
+    fi
 }
 
 login_remove() {
@@ -2132,15 +2160,17 @@ esac
 
 tx_commit
 
+maybe_setup_login_window
+
 echo
 printf '%sDewShell %s is installed%s.%s\n' "$G" "${RESOLVED_ID:0:12}" "${LOCK_ROOT:+ (with DewLock)}" "$N"
 say "  Version / status:    dew -v           (or: dew doctor)"
 say "  Start it:            sh $LINK_DIR/dew-start      (or: qs -c $NAME)"
 [ -n "$LOCK_ROOT" ] && show_lock_hint
 if [ -f "$SDDM_THEME_DIR/Main.qml" ]; then
-    say "  Login screen:        run  dew-install --login-screen  to bring the SDDM theme up to this version"
+    say "  Login window:        SDDM (Dew theme active; undo with: dew-install --remove-login-window)"
 elif [ -n "${GREETER_ROOT:-}" ]; then
-    say "  Login screen:        dew-install --login-screen   (use DewLock as your login screen)"
+    say "  Login window:        dew-install --login-window   (install SDDM & apply Dew theme)"
 fi
 say "  Update / repair:     dew-install      (or run ./install.sh again: it looks for news on GitHub)"
 say "  Find problems:       dew-install --doctor"
