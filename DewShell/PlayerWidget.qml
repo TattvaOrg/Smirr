@@ -354,7 +354,7 @@ Item {
     readonly property int lyricIdx: {
         var L = lyrics;
         if (!lyricsSynced || !L || L.length === 0) return -1;
-        var p = position + 0.3, lo = 0, hi = L.length - 1, r = -1;
+        var p = position + 0.05, lo = 0, hi = L.length - 1, r = -1;
         while (lo <= hi) {
             var mid = (lo + hi) >> 1;
             if (L[mid].t <= p) { r = mid; lo = mid + 1; } else hi = mid - 1;

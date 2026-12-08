@@ -126,7 +126,7 @@ Item {
                 title: host.player ? host.player.trackTitle : ""
                 artist: host.player ? host.player.trackArtist : ""
                 album: host.player ? host.player.trackAlbum : ""
-                artUrl: host.player ? host.player.trackArtUrl : ""
+                artUrl: (host.player && host.player.trackArtUrl !== "") ? host.player.trackArtUrl : (host.fallbackArtUrl || "")
                 playing: host.player ? host.player.isPlaying : false
                 shuffle: (host.player && host.player.shuffleSupported) ? host.player.shuffle : false
                 canShuffle: host.player !== null && host.player.shuffleSupported

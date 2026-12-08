@@ -133,6 +133,27 @@ func TestTrackIDAndCleanTitle(t *testing.T) {
 	}
 }
 
+func TestCleanMediaMetaBrowserYouTube(t *testing.T) {
+	tests := []struct {
+		rawArtist string
+		rawTitle  string
+		wantA     string
+		wantT     string
+	}{
+		{"T-Series", "Arijit Singh - Tum Hi Ho (Full Video) - YouTube", "Arijit Singh", "Tum Hi Ho"},
+		{"The Weeknd - Topic", "Blinding Lights (Official Audio) - YouTube Music", "The Weeknd", "Blinding Lights"},
+		{"DrakeVEVO", "God's Plan [Official Video] | YouTube", "Drake", "God's Plan"},
+		{"", "Coldplay - Viva La Vida (Official Video) - YouTube", "Coldplay", "Viva La Vida"},
+		{"Linkin Park", "Numb - Official Music Video", "Linkin Park", "Numb"},
+	}
+	for _, tc := range tests {
+		a, title := cleanMediaMeta(tc.rawArtist, tc.rawTitle)
+		if a != tc.wantA || title != tc.wantT {
+			t.Fatalf("cleanMediaMeta(%q, %q) = (%q, %q), want (%q, %q)", tc.rawArtist, tc.rawTitle, a, title, tc.wantA, tc.wantT)
+		}
+	}
+}
+
 func contains(s, sub string) bool {
 	return len(s) >= len(sub) && (s == sub || len(sub) == 0 || indexStr(s, sub) >= 0)
 }

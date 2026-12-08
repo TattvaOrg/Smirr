@@ -509,11 +509,33 @@ Scope {
     property string lrcArtist: ""
     property string lrcAlbum: ""
     property string lrcDur: ""
+    property string fallbackArtUrl: ""
+    property string coverReqKey: ""
     readonly property string trackKey: player ? (player.trackTitle + "|" + player.trackArtist + "|" + player.trackAlbum + "|"
                                                   + Math.round(player.lengthSupported ? player.length : 0)) : ""
     onTrackKeyChanged: {
         lyricsLines = []; lyricsSynced = false; lyricsState = "idle";
+        fallbackArtUrl = "";
         if (lyricsWanted) lyricsSoon.restart();
+        if (player && player.trackTitle !== "" && (!player.trackArtUrl || player.trackArtUrl === "")) coverSoon.restart();
+    }
+    Timer { id: coverSoon; interval: 200; onTriggered: root.fetchCover() }
+    function fetchCover() {
+        if (!player || player.trackTitle === "" || (player.trackArtUrl && player.trackArtUrl !== "")) return;
+        if (coverProc.running) return;
+        coverReqKey = trackKey;
+        coverProc.command = [Quickshell.env("HOME") + "/.local/bin/dew", "cover-lookup", player.trackArtist, player.trackTitle];
+        coverProc.running = true;
+    }
+    Process {
+        id: coverProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (root.coverReqKey !== root.trackKey) { Qt.callLater(root.fetchCover); return; }
+                var p = text.trim();
+                if (p !== "") root.fallbackArtUrl = p;
+            }
+        }
     }
     onLyricsWantedChanged: if (lyricsWanted && lyricsState === "idle") lyricsSoon.restart()
     Timer { id: lyricsSoon; interval: 500; onTriggered: root.fetchLyrics() }
@@ -528,10 +550,13 @@ Scope {
         lrcProc.running = true;
     }
     function parseLrc(txt) {
-        var out = [], lines = String(txt).split(/\r?\n/);
+        var out = [], lines = String(txt).split(/\r?\n/), offsetSec = 0;
         for (var i = 0; i < lines.length; i++) {
-            var line = lines[i], re = /\[(\d+):(\d+(?:\.\d+)?)\]/g, times = [], m;
-            while ((m = re.exec(line)) !== null) times.push(parseInt(m[1]) * 60 + parseFloat(m[2]));
+            var line = lines[i];
+            var om = line.match(/\[offset:\s*([+-]?\d+)\]/i);
+            if (om) { offsetSec = parseInt(om[1], 10) / 1000.0; continue; }
+            var re = /\[(\d+):(\d+(?:\.\d+)?)\]/g, times = [], m;
+            while ((m = re.exec(line)) !== null) times.push(Math.max(0, parseInt(m[1]) * 60 + parseFloat(m[2]) - offsetSec));
             if (times.length === 0) continue;
             var text = line.replace(/\[[^\]]*\]/g, "").trim();
             for (var j = 0; j < times.length; j++) out.push({ t: times[j], text: text });
@@ -564,17 +589,8 @@ Scope {
     }
     Process {
         id: lrcProc
-        command: ["sh", "-c",
-            "UA='dew-widgets (quickshell)'; "
-            + "r=$(curl -fsS --max-time 8 -A \"$UA\" -G https://lrclib.net/api/get --data-urlencode \"track_name=$1\" --data-urlencode \"artist_name=$2\" "
-            + "--data-urlencode \"album_name=$3\" -d \"duration=$4\" 2>/dev/null "
-            + "|| curl -fsS --max-time 8 -A \"$UA\" -G https://lrclib.net/api/search --data-urlencode \"q=$2 $1\" 2>/dev/null || true); "
-            + "if printf '%s' \"$r\" | jq -e 'if type == \"array\" then any(.[]; (.syncedLyrics // \"\") != \"\") else (.syncedLyrics // \"\") != \"\" end' >/dev/null 2>&1; then printf '%s' \"$r\"; exit 0; fi; "
-            + "g=$(\"$HOME/.local/bin/dew\" lyrics \"$2\" \"$1\" \"$HOME/.cache/dew/lyrics\" 2>/dev/null || true); "
-            + "gp=$(printf '%s' \"$g\" | jq -r '.plain // empty' 2>/dev/null); "
-            + "if [ -n \"$gp\" ]; then jq -nc --arg p \"$gp\" '{plainLyrics:$p}'; "
-            + "elif [ -n \"$r\" ]; then printf '%s' \"$r\"; else printf '{}'; fi",
-            "sh", root.lrcTitle, root.lrcArtist, root.lrcAlbum, root.lrcDur]
+        command: [Quickshell.env("HOME") + "/.local/bin/dew", "lyrics-lookup",
+                  root.lrcArtist, root.lrcTitle, root.lrcAlbum, root.lrcDur]
         stdout: StdioCollector {
             onStreamFinished: {
                 if (root.lyricsReqKey !== root.trackKey) {            // the song changed while we were asking
