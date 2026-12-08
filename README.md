@@ -21,8 +21,9 @@
 
 ---
 
+<img width="1366" height="768" alt="dew" src="https://github.com/user-attachments/assets/ebcfbe30-67ff-4962-b401-cac5cacd6701" />
+<!--
 ### Desktop & Menu Bar
-
 <p align="center">
   <img width="100%" alt="Desktop: widgets, menu bar on top and Dock at the bottom" src="https://github.com/user-attachments/assets/600f75bc-b4d1-442d-bec5-41ee7dfa5023" />
 </p>
@@ -59,8 +60,7 @@
     </td>
   </tr>
 </table>
-
----
+-->
 
 ## Install
 
