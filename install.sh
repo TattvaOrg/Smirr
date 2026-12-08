@@ -1,43 +1,39 @@
 #!/usr/bin/env bash
-# DewShell installer / updater
+# DewShell installer / updater (Niri / lniri)
 #
-#   git clone https://github.com/TattvaOrg/dew && cd DewShell
-#   ./install.sh            (installs exactly what is in the clone)
-#   ./install.sh --gui      (same, in the graphical installer)
+#   git clone https://github.com/TattvaOrg/dew && cd dew
+#   ./install.sh            (terminal installer: asks Latest release vs Main rolling, then installs everything)
 #
 # What it does
-#   1. checks every tool, library, QML module, font and service DewShell / DewLock need and installs the missing ones
+#   1. lets you choose Latest release or Main rolling (when run interactively without --channel)
+#   2. checks every tool, library, QML module, font and service DewShell / DewLock need and installs the missing ones
 #      (pacman, dnf or apt; packages the main repositories lack come from the AUR / the Fedora COPR, and on Arch it can
-#      even set up an AUR helper for you). It also enables the bluetooth service, which Bluetooth needs.
-#      In a Hyprland session on Arch it offers to open the graphical installer (DewInstaller) instead of installing in the terminal.
-#   2. downloads the latest release (or the latest commit of the main branch)
-#   3. installs the shell to   ~/.config/quickshell/DewShell        (start it with:  qs -c DewShell)
+#      even set up an AUR helper for you). It also enables system services (bluetooth, NetworkManager, power-profiles, PipeWire).
+#   3. downloads the latest release (or the latest commit of the main branch)
+#   4. installs the shell to   ~/.config/quickshell/DewShell        (start it with:  qs -c DewShell)
 #      the lock screen to      ~/.config/quickshell/DewLock         (lock with:  sh ~/.config/quickshell/DewLock/lock-via-ipc.sh)
 #      (DewShell and DewLock are two separate Quickshell configs; neither is placed inside the other)
-#      the helper tree to      ~/.config/hypr-dew              (scripts/ = Game Mode, video wallpapers, AirDrop, lock helper;
-#                                                                   plus the standalone Hyprland session config, hypridle / hyprlock files;
-#                                                                   your own custom/ folder is never overwritten)
+#      the helper scripts to   ~/.config/dew/scripts                (Game Mode, video wallpapers, lock helper;
+#                                                                    your own custom/ folder is never overwritten)
 #      app launchers to        ~/.local/share/applications          (Finder, Photos, Clock ... entries for dew-*.desktop)
 #      icons to                ~/.local/share/icons/hicolor/scalable/apps
 #      the Apple emoji font rule to ~/.config/fontconfig/conf.d
 #      sounds to               ~/.local/share/sounds/dew       (shipped ones, plus the rest synthesized by dew-make-sounds.py)
 #      the update tool to      ~/.local/share/dew/bin/dew-update  (+ ~/.local/bin/dew-update)
 #      the start script to     ~/.local/share/dew/bin/dew-start   (+ ~/.local/bin/dew-start)
-#   4. installs ~/.config/hypr/dew.lua with the autostart and keybinds, then loads it from hyprland.lua
-#      (Hyprland 0.55+), or adds an exec-once line to hyprland.conf. It never writes to a config Hyprland is not using.
-#   5. optionally sets up automatic updates (a daily systemd user timer)
+#   5. installs ~/.config/niri/dew.kdl (and ~/.config/lniri/dew.kdl if present) and adds `include "dew.kdl"` to config.kdl
+#   6. optionally sets up automatic updates (a daily systemd user timer) and offers to reboot
 #
 # Updates
-#   Run ./install.sh and pick from the menu: 1) install shell, 2) check for updates (asks whether to install one),
-#   3) uninstall shell, 4) bind help (opens the Hyprland keybind section of the README).
+#   Run ./install.sh and pick from the menu: 1) Install / update shell, 2) Check for updates,
+#   3) Uninstall shell, 4) Bind help, 5) Check this setup (doctor), 6) Login screen.
 #   An update installs the dependencies the new version needs, updates DewShell and DewLock together and keeps your
 #   settings. Use --local to install exactly what is in a clone, or --check to only look.
 #   (dew-update still exists for the daily timer and for scripts; "dew-update rollback" restores both.)
 #
 # Login screen
-#   ./install.sh --login-screen     (or switch on "Login screen" in the graphical installer) replaces your display manager with
-#   greetd and shows DewLock's lock screen as the login screen. Nothing changes until you reboot; --remove-login-screen undoes it.
-#   See DewGreeter/README.md.
+#   ./install.sh --login-screen replaces your display manager with greetd and shows DewLock's lock screen as the login screen.
+#   Nothing changes until you reboot; --remove-login-screen undoes it. See DewGreeter/README.md.
 #
 # Your settings (~/.config/dewbar, dewdock, dew, dewwidgets, ...) are never touched.
 # Before replacing an existing install, the old one is saved to ~/.local/share/dew/backups/ (last 3 kept).
@@ -47,15 +43,15 @@
 #       --no-deps         skip the dependency check
 #       --deps-only       only check / install dependencies, then stop
 #       --no-services     do not enable system services (bluetooth, NetworkManager, power profiles, PipeWire)
-#       --doctor          check the whole setup (environment, QML modules, services, wallpaper, shaders, Hyprland, the last
+#       --doctor          check the whole setup (environment, QML modules, services, wallpaper, shaders, Niri / lniri, the last
 #                         start log) and explain problems
 #       --deps            same as --deps-only
 #       --deps-plan       print what the dependency step would install, as one line of JSON (used by the shell's Installer)
 #       --no-start        do not offer to start DewShell at the end
 #       --no-verify       start DewShell without waiting to see whether it stays up
 #       --low-power       settings for older computers (no live window capture, no magnification, plain blur)
-#       --no-autostart    do not touch the Hyprland config
-#       --no-rules        do not add the Liquid Glass layer rules to the Hyprland config
+#       --no-autostart    do not touch the Niri / lniri config
+#       --no-rules        do not add extra layer rules to the compositor config
 #       --channel CH      release (default: latest release, else the main branch) or main (always the newest commit)
 #       --ref REF         install a specific tag / commit instead of the latest
 #       --from-dir DIR    install from a local folder instead of downloading
@@ -64,10 +60,8 @@
 #       --no-lock         do not install DewLock
 #       --login-screen    use DewLock as the login screen (greetd + DewGreeter; Arch only, asks for sudo, needs DewShell installed)
 #       --remove-login-screen   put the previous display manager back and remove the login screen
-#       --login-status    print the login screen's state as one line of JSON (used by the graphical installer)
+#       --login-status    print the login screen's state as one line of JSON
 #       --login-sync      refresh the wallpaper / picture / settings the login screen shows (no sudo)
-#       --gui             use the graphical installer (DewInstaller): installs what it needs to run, then opens it
-#       --no-gui          never offer the graphical installer
 #       --check           only check whether a newer version exists (exit 0 = up to date, 10 = update available)
 #       --local           install the local copy as it is, do not look for a newer version on GitHub
 #       --auto-update     install a daily systemd user timer that updates DewShell + DewLock by itself
@@ -77,7 +71,7 @@
 # Environment variables for the shell itself (icon theme, Qt platform, software rendering, ...) go in
 #   ~/.config/dew/env   (the installer creates it with comments; dew-start reads it)
 #
-# Environment: DEW_FROM_DIR (install from this folder instead of downloading: the graphical installer sets it),
+# Environment: DEW_FROM_DIR (install from this folder instead of downloading),
 #              DEW_REPO (default TattvaOrg/dew), DEW_BRANCH (default main), DEW_CHANNEL, DEW_DEST,
 #              DEWLOCK_DEST, GITHUB_TOKEN
 
@@ -92,8 +86,6 @@ DEST="${DEW_DEST:-$CONFIG_HOME/quickshell/$NAME}"
 LOCK_NAME="DewLock"
 LOCK_DEST="${DEWLOCK_DEST:-$CONFIG_HOME/quickshell/$LOCK_NAME}"
 STATE_DIR="$DATA_HOME/dew"
-GUI_NAME="DewInstaller"
-GUI_DEST="$STATE_DIR/$GUI_NAME"
 GREETER_NAME="DewGreeter"                    # the login screen (a copy of DewLock's look + greetd); the source lives here, the system copy below
 GREETER_DEST="$STATE_DIR/$GREETER_NAME"
 GREETER_SYS="/usr/local/share/dew-greeter"
@@ -101,32 +93,23 @@ GREETER_VAR="/var/lib/dew-greeter"
 LOGIN_ACTION=""   # setup | remove | status | sync
 BIN_DIR="$STATE_DIR/bin"
 BACKUP_DIR="$STATE_DIR/backups"
-HYPR_DEW_DIR="$CONFIG_HOME/hypr-dew"
-SCRIPTS_DIR="$HYPR_DEW_DIR/scripts"
+DEW_HELPERS_DIR="$CONFIG_HOME/dew"
+SCRIPTS_DIR="$DEW_HELPERS_DIR/scripts"
 APPS_DIR="$DATA_HOME/applications"
 ICONS_DIR="$DATA_HOME/icons/hicolor/scalable/apps"
 FONTCONF_DIR="$CONFIG_HOME/fontconfig/conf.d"
 SOUNDS_DIR="$DATA_HOME/sounds/dew"
 LINK_DIR="$HOME/.local/bin"
-HYPR_DIR="$CONFIG_HOME/hypr"
-MARK_BEGIN="-- >>> DewShell (added by install.sh) >>>"
-MARK_END="-- <<< DewShell <<<"
-DEWLUA_BEGIN="-- >>> DewShell module (added by install.sh) >>>"
-DEWLUA_END="-- <<< DewShell module <<<"
-CONF_BEGIN="# >>> DewShell (added by install.sh) >>>"
-CONF_END="# <<< DewShell <<<"
 
 ENV_DIR="$CONFIG_HOME/dew"
 DOCTOR=0
-GUI=""            # yes | no | "" (ask)
-GUI_ASKED=0
-GUI_SKIPPED_DEPS=0
 DEPS_PLAN=0
 NO_START=0
 NO_VERIFY=0
 LOW_POWER=0
 MODE_FLAG=0       # a mode option was given (no menu)
 ASSUME_YES=0
+HANDS_FREE=0
 SKIP_DEPS=0
 DEPS_ONLY=0
 SKIP_SERVICES=0
@@ -142,6 +125,8 @@ UNINSTALL=0
 REF=""
 FROM_DIR=""
 CHANNEL="${DEW_CHANNEL:-}"
+CHANNEL_SET=0
+[ -n "$CHANNEL" ] && CHANNEL_SET=1
 RESOLVED_ID=""
 RESOLVED_TYPE=""
 RESOLVED_VER=""     # the version number of RESOLVED_ID (e.g. 0.3.8), when known
@@ -154,7 +139,7 @@ ok()   { printf '  %s✓%s %s\n' "$G" "$N" "$*"; }
 warn() { printf '  %s!%s %s\n' "$Y" "$N" "$*" >&2; }
 die()  { printf '%serror:%s %s\n' "$R" "$N" "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
-# sed -i that edits through a symlink (dotfile managers link hyprland.lua) instead of replacing it with a plain file
+# sed -i that edits through a symlink (dotfile managers link config files) instead of replacing it with a plain file
 sedi() { sed -i --follow-symlinks "$@" 2>/dev/null || sed -i "$@"; }
 # "does this text match": a here-string, not a pipe. With pipefail, `cmd | grep -q` reports failure whenever grep quits
 # early and cmd is killed by SIGPIPE, which made the installer claim that installed fonts were missing.
@@ -172,6 +157,7 @@ confirm() {
     local def="${2:-y}" ans="" hint="[Y/n]"
     [ "$def" = n ] && hint="[y/N]"
     [ "$ASSUME_YES" = 1 ] && return 0
+    [ "$HANDS_FREE" = 1 ] && [ "$def" = y ] && return 0
     if [ -r /dev/tty ] && [ -w /dev/tty ]; then
         printf '%s %s ' "$1" "$hint" >/dev/tty
         read -r ans </dev/tty || ans=""
@@ -202,15 +188,13 @@ while [ $# -gt 0 ]; do
         --remove-login-screen) LOGIN_ACTION=remove; SKIP_DEPS=1; MODE_FLAG=1 ;;
         --login-status) LOGIN_ACTION=status; SKIP_DEPS=1; ASSUME_YES=1; MODE_FLAG=1 ;;
         --login-sync) LOGIN_ACTION=sync; SKIP_DEPS=1; ASSUME_YES=1; MODE_FLAG=1 ;;
-        --gui) GUI=yes; MODE_FLAG=1 ;;
-        --no-gui) GUI=no ;;
         --check) CHECK_ONLY=1; SKIP_DEPS=1; MODE_FLAG=1 ;;
         --local) LOCAL_ONLY=1; MODE_FLAG=1 ;;
         --auto-update) AUTO_UPDATE=yes ;;
         --no-auto-update) AUTO_UPDATE=no ;;
         --update) UPDATE_MODE=1; SKIP_AUTOSTART=1; SKIP_SERVICES=1; ASSUME_YES=1; MODE_FLAG=1 ;;
         --uninstall) UNINSTALL=1; MODE_FLAG=1 ;;
-        --channel) CHANNEL="${2:-}"; shift ;;
+        --channel) CHANNEL="${2:-}"; CHANNEL_SET=1; shift ;;
         --ref) REF="${2:-}"; MODE_FLAG=1; shift ;;
         --from-dir) FROM_DIR="${2:-}"; MODE_FLAG=1; shift ;;
         --resolved-id) RESOLVED_ID="${2:-}"; shift ;;
@@ -221,7 +205,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-# set by the dew-installer launcher: install from the clone it was started from (if that folder still exists)
+# install from the specified local folder if set via DEW_FROM_DIR
 if [ -z "$FROM_DIR" ] && [ -n "${DEW_FROM_DIR:-}" ] && [ -d "$DEW_FROM_DIR" ]; then FROM_DIR="$DEW_FROM_DIR"; fi
 
 state_get() { [ -f "$STATE_DIR/state.env" ] && sed -n "s/^$1=//p" "$STATE_DIR/state.env" | head -n1 || true; }
@@ -306,10 +290,9 @@ do_uninstall() {
         warn "the login screen is still set up: run  dew-install --remove-login-screen  first if you want your old login screen back"
     fi
     rm -rf "$GREETER_DEST"; rm -f "$LINK_DIR/dew-greeter-sync" "$BIN_DIR/dew-greeter-sync"
-    rm -rf "$GUI_DEST"; rm -f "$LINK_DIR/dew-installer" "$BIN_DIR/dew-installer" "$APPS_DIR/dew-installer.desktop"
     rm -f "$LINK_DIR/dew-update" "$LINK_DIR/dew-start" "$BIN_DIR/dew-update" "$BIN_DIR/dew-start" "$STATE_DIR/state.env"
     ok "removed the update and start tools"
-    say "Your settings were kept (~/.config/dewbar, dewdock, dew, dewwidgets). The helper tree stays in $HYPR_DEW_DIR (remove it by hand if you like)."
+    say "Your settings were kept (~/.config/dewbar, dewdock, dew, dewwidgets). Helper scripts stay in $SCRIPTS_DIR (remove them by hand if you like)."
     exit 0
 }
 [ "$UNINSTALL" = 1 ] && do_uninstall
@@ -962,27 +945,17 @@ stop_conflicts() {
             sleep 0.3
             if pgrep -x "$d" >/dev/null 2>&1; then warn "$d is still running: stop it by hand (systemctl --user disable --now $d)"
             else ok "$d stopped"; fi
-            [ "$unit_on" = 1 ] || say "  $d was not started by systemd: remove it from your Hyprland autostart as well"
+            [ "$unit_on" = 1 ] || say "  $d was not started by systemd: remove it from your Niri / lniri autostart as well"
         else
             warn "$d keeps the notification service: DewShell cannot show notifications until it is stopped (systemctl --user disable --now $d)"
         fi
     done
     for d in waybar; do
         pgrep -x "$d" >/dev/null 2>&1 || continue
-        warn "$d is running: DewShell has its own menu bar, they overlap. Remove $d from your Niri autostart."
+        warn "$d is running: DewShell has its own menu bar, they overlap. Remove $d from your Niri / lniri autostart."
         if confirm "Quit $d for this session now?" n; then pkill -x "$d" >/dev/null 2>&1 || true; fi
     done
     return 0
-}
-
-# does this Hyprland config start DewShell? (directly, or through the generated dew.lua module)
-autostart_present() { # autostart_present <config file>
-    local f="$1" m="$HYPR_DIR/dew.lua" pat="dew-start|(qs|quickshell)[[:space:]]+(-c|--config)[[:space:]]+$NAME"
-    grep -Eq "$pat" "$f" 2>/dev/null && return 0
-    if grep -Eq "require[[:space:]]*\\(?[[:space:]]*[\"']dew[\"']" "$f" 2>/dev/null && [ -f "$m" ] && grep -Eq "$pat" "$m" 2>/dev/null; then
-        return 0
-    fi
-    return 1
 }
 
 # ───────────────────────── doctor ─────────────────────────
@@ -1083,7 +1056,7 @@ run_doctor() {
             done
         fi
     fi
-    [ -e /etc/pam.d/hyprlock ] && d_ok "/etc/pam.d/hyprlock (DewLock passwords)" || d_bad "/etc/pam.d/hyprlock is missing: install hyprlock"
+    [ -e /etc/pam.d/swaylock ] || [ -e /etc/pam.d/system-auth ] && d_ok "PAM auth configured (DewLock passwords)" || warn "PAM auth config check skipped"
 
     # helper scripts
     for u in dew-setwall.sh dew-gaming.sh dew-wallpause.sh dew-wallpaper.sh; do
@@ -1091,7 +1064,7 @@ run_doctor() {
     done
     if [ -f "$LOCK_DEST/shell.qml" ]; then
         if [ -x "$LOCK_DEST/lock-via-ipc.sh" ]; then d_ok "lock helper: lock-via-ipc.sh"; else d_bad "$LOCK_DEST/lock-via-ipc.sh is missing or not executable: run  bash install.sh"; fi
-        if [ -x "$SCRIPTS_DIR/dewlock.sh" ]; then d_ok "helper: dewlock.sh"; else d_bad "helper script missing: $SCRIPTS_DIR/dewlock.sh (older hypridle / keybind setups call it): run  bash install.sh"; fi
+        if [ -x "$SCRIPTS_DIR/dewlock.sh" ]; then d_ok "helper: dewlock.sh"; else d_bad "helper script missing: $SCRIPTS_DIR/dewlock.sh (keybind setups call it): run  bash install.sh"; fi
     fi
     have mpvpaper && d_ok "mpvpaper is installed" || say "  ${D}- mpvpaper is not installed (animated wallpapers)${N}"
     have jq || d_bad "jq is missing (the wallpaper helpers read settings with it)"
@@ -1107,7 +1080,7 @@ run_doctor() {
     fi
 
     # conflicts
-    for u in waybar hyprpanel ags dunst mako swaync nwg-dock-hyprland; do
+    for u in waybar ags dunst mako swaync; do
         if pgrep -x "$u" >/dev/null 2>&1; then d_bad "$u is running and overlaps with DewShell (stop it: bash install.sh offers to, or  systemctl --user disable --now $u;  dunst / mako / swaync also own the notification service)"; fi
     done
 
@@ -1126,44 +1099,64 @@ run_doctor() {
     if [ "$bad" -eq 0 ]; then printf '%sEverything looks good.%s\n' "$G" "$N"; else printf '%s%s problem(s) found%s (see the lines marked !).\n' "$Y" "$bad" "$N"; fi
 }
 
-# ───────────────────────── menu (every interactive run) ─────────────────────────
-BIND_HELP_URL="https://github.com/TattvaOrg/dew#hyprland-configuration-lua"
+# ───────────────────────── channel & menu ─────────────────────────
+BIND_HELP_URL="https://github.com/TattvaOrg/dew#niri-configuration"
+select_channel() {
+    [ "$CHANNEL_SET" = 1 ] || [ "$LOCAL_ONLY" = 1 ] || [ -n "$REF" ] || [ -n "$FROM_DIR" ] && return 0
+    [ "$ASSUME_YES" = 1 ] || [ "$UPDATE_MODE" = 1 ] && return 0
+    [ -r /dev/tty ] && [ -w /dev/tty ] || return 0
+    local ans=""
+    say ""
+    say "${B}DewShell Installer (Niri / lniri)${N}"
+    {
+        printf '\n  1) Latest release  (recommended, stable)\n'
+        printf '  2) Main rolling    (newest commits from main)\n\n'
+        printf 'Choose channel [1]: '
+    } >/dev/tty
+    read -r ans </dev/tty || ans=""
+    case "${ans:-1}" in
+        2) CHANNEL="main" ;;
+        *) CHANNEL="release" ;;
+    esac
+    CHANNEL_SET=1
+    HANDS_FREE=1
+    ok "Selected channel: $CHANNEL (installing automatically)"
+}
+
 maybe_menu() {
     [ "$MODE_FLAG" = 1 ] || [ "$ASSUME_YES" = 1 ] && return 0
     [ -r /dev/tty ] && [ -w /dev/tty ] || return 0
+    if [ ! -f "$STATE_DIR/state.env" ] || [ ! -d "$DEST" ]; then
+        select_channel
+        return 0
+    fi
     local inst ans latest
     inst=$(installed_version); inst="${inst:-$(state_get installed)}"
     say ""
-    if [ -f "$STATE_DIR/state.env" ] && [ -d "$DEST" ]; then say "${B}DewShell${N} (installed: ${inst:-unknown})"; else say "${B}DewShell${N} (not installed yet)"; fi
+    say "${B}DewShell${N} (installed: ${inst:-unknown})"
     {
-        printf '\n  1) Install shell\n'
+        printf '\n  1) Install / update shell\n'
         printf '  2) Check for updates\n'
         printf '  3) Uninstall shell\n'
         printf '  4) Bind help\n'
         printf '  5) Check this setup (doctor)\n'
-        printf '  6) Graphical installer\n'
-        printf '  7) Login screen (set up / remove)\n'
+        printf '  6) Login screen (set up / remove)\n'
         printf '  q) Quit\n\n'
         printf 'Choose [1]: '
     } >/dev/tty
     read -r ans </dev/tty || ans=""
     case "${ans:-1}" in
-        1) return 0 ;;
+        1) select_channel; return 0 ;;
         2)
             have curl || die "curl is required to check for updates"
             step "Checking for updates"
             if ! try_resolve; then warn "could not reach GitHub (repo $REPO), check your connection"; exit 1; fi
             latest="${RESOLVED_VER:-$RESOLVED_ID}"
-            if [ ! -f "$STATE_DIR/state.env" ] || [ ! -d "$DEST" ]; then
-                say "  DewShell is not installed (latest: ${latest:0:12})"
-                confirm "Install it now?" y && return 0
-                exit 0
-            fi
             inst=$(installed_version); inst="${inst:-$(state_get installed)}"
             if is_current; then ok "up to date (${inst:0:12})"; exit 0; fi
             say "  installed: ${inst:0:12}"
             say "  latest:    ${latest:0:12}"
-            confirm "An update is available. Install it now?" y && return 0
+            confirm "An update is available. Install it now?" y && { HANDS_FREE=1; return 0; }
             exit 0
             ;;
         3)
@@ -1176,8 +1169,7 @@ maybe_menu() {
             exit 0
             ;;
         5) run_doctor; exit 0 ;;
-        6) GUI=yes; return 0 ;;
-        7)
+        6)
             if [ -f "$GREETER_SYS/shell.qml" ]; then
                 if confirm "The login screen is set up. Remove it and bring the old one back?" n; then login_remove; else login_setup; fi
             else
@@ -1319,7 +1311,7 @@ find_component_root() { # find_component_root <source-root> <name> [allow-root-f
     f=$(find "$src" -maxdepth 3 -type f -name shell.qml -path "*/$name/shell.qml" -not -path '*/.git/*' 2>/dev/null \
         | awk '{ print length($0) " " $0 }' | sort -n | head -n1 | cut -d' ' -f2-)
     if [ -z "$f" ] && [ "${3:-}" = fallback ]; then
-        f=$(find "$src" -maxdepth 3 -type f -name shell.qml -not -path '*/.git/*' -not -path "*/$LOCK_NAME/*" -not -path "*/$GREETER_NAME/*" -not -path "*/$GUI_NAME/*" 2>/dev/null \
+        f=$(find "$src" -maxdepth 3 -type f -name shell.qml -not -path '*/.git/*' -not -path "*/$LOCK_NAME/*" -not -path "*/$GREETER_NAME/*" 2>/dev/null \
             | awk '{ print length($0) " " $0 }' | sort -n | head -n1 | cut -d' ' -f2-)
     fi
     [ -n "$f" ] && dirname "$f"
@@ -1385,7 +1377,7 @@ backup_current() { # backup_current <dest> <name>
 }
 
 # repository files that are not part of a Quickshell config (DewLock is excluded so it never ends up inside DewShell)
-EXCLUDES=(.git .github install.sh dew-update dew-start hypr-dew README.md README LICENSE LICENSE.md docs screenshots scripts sounds "$LOCK_NAME" "$GUI_NAME" "$GREETER_NAME")
+EXCLUDES=(.git .github install.sh dew-update dew-start dew-scripts hypr-dew niri-dew README.md README LICENSE LICENSE.md docs screenshots scripts sounds "$LOCK_NAME" "$GREETER_NAME")
 LOCK_EXCLUDES=(.git .github)
 
 # the destination is emptied of files the source does not have (rsync --delete): refuse folders that are obviously not a
@@ -1427,7 +1419,7 @@ write_start_script() {
     mkdir -p "$BIN_DIR" "$LINK_DIR"
     cat > "$BIN_DIR/.dew-start.new" <<'START'
 #!/bin/sh
-# dew-start: starts DewShell for the Hyprland session (the autostart line runs this).
+# dew-start: starts DewShell for the Niri / lniri session (the autostart line runs this).
 #   dew-start [ConfigName]      default: DewShell
 # Your own environment variables go in ~/.config/dew/env   (for example: export QS_ICON_THEME=Papirus)
 # Everything the shell prints is kept in ~/.local/state/dew/<ConfigName>.log
@@ -1492,7 +1484,7 @@ fi
 # ── wallpaper: awww forgets it at every reboot. If awww was used before (and no other wallpaper tool runs), bring it back
 # now; the shell also re-applies the wallpaper you picked, a few seconds later.
 if command -v awww-daemon >/dev/null 2>&1 && [ -n "$(ls -A "${XDG_CACHE_HOME:-$HOME/.cache}/awww" 2>/dev/null)" ] \
-   && ! pgrep -x hyprpaper >/dev/null 2>&1 && ! pgrep -x swaybg >/dev/null 2>&1 && ! pgrep -x mpvpaper >/dev/null 2>&1; then
+   && ! pgrep -x swaybg >/dev/null 2>&1 && ! pgrep -x mpvpaper >/dev/null 2>&1; then
     (
         awww query >/dev/null 2>&1 || setsid awww-daemon >/dev/null 2>&1 &
         n=0; while [ "$n" -lt 20 ]; do awww query >/dev/null 2>&1 && break; n=$((n + 1)); sleep 0.25; done
@@ -1543,43 +1535,34 @@ START
     ln -sf "$BIN_DIR/dew-start" "$LINK_DIR/dew-start"
 }
 
-# Find the helper tree (a folder called hypr-dew near the top of the source).
-find_hypr_root() { # find_hypr_root <source-root>
+# Find the helper tree (dew-scripts, or legacy hypr-dew in older releases).
+find_helper_root() { # find_helper_root <source-root>
     local d
-    d=$(find "$1" -maxdepth 3 -type d -name hypr-dew -not -path '*/.git/*' 2>/dev/null \
+    d=$(find "$1" -maxdepth 3 -type d \( -name dew-scripts -o -name hypr-dew \) -not -path '*/.git/*' 2>/dev/null \
         | awk '{ print length($0) " " $0 }' | sort -n | head -n1 | cut -d' ' -f2-)
     [ -n "$d" ] && printf '%s' "$d"
 }
 
-# Copy the helper tree into ~/.config/hypr-dew. Files that ship with DewShell are updated; the user's own
+# Copy the helper tree into ~/.config/dew. Files that ship with DewShell are updated; the user's own
 # custom/ folder is only filled in where files are missing, and extra files the user added are never deleted.
-install_hypr_tree() { # install_hypr_tree <hypr-dew source folder>
+install_helper_tree() { # install_helper_tree <helper source folder>
     local src="$1" f n
     [ -d "$src/scripts" ] || return 1
-    backup_current "$HYPR_DEW_DIR" hypr-dew
-    mkdir -p "$HYPR_DEW_DIR"
+    mkdir -p "$DEW_HELPERS_DIR" "$SCRIPTS_DIR"
     if have rsync; then
-        rsync -a --exclude=/custom/ "$src"/ "$HYPR_DEW_DIR"/
-        [ -d "$src/custom" ] && rsync -a --ignore-existing "$src/custom"/ "$HYPR_DEW_DIR/custom"/
+        rsync -a --exclude=/custom/ --exclude=/75-apple-emoji.conf --exclude=/applications --exclude=/icons "$src"/ "$DEW_HELPERS_DIR"/
+        [ -d "$src/custom" ] && rsync -a --ignore-existing "$src/custom"/ "$DEW_HELPERS_DIR/custom"/
     else
-        tar -C "$src" --exclude=./custom -cf - . | tar -C "$HYPR_DEW_DIR" -xf -
+        tar -C "$src" --exclude=./custom --exclude=./75-apple-emoji.conf --exclude=./applications --exclude=./icons -cf - . | tar -C "$DEW_HELPERS_DIR" -xf -
         if [ -d "$src/custom" ]; then
             (cd "$src/custom" && find . -type f) | while IFS= read -r f; do
-                [ -e "$HYPR_DEW_DIR/custom/$f" ] || { mkdir -p "$(dirname "$HYPR_DEW_DIR/custom/$f")"; cp -p "$src/custom/$f" "$HYPR_DEW_DIR/custom/$f"; }
+                [ -e "$DEW_HELPERS_DIR/custom/$f" ] || { mkdir -p "$(dirname "$DEW_HELPERS_DIR/custom/$f")"; cp -p "$src/custom/$f" "$DEW_HELPERS_DIR/custom/$f"; }
             done
         fi
     fi
-    # the files ship with a __HOME__ placeholder for absolute paths
-    for f in hypridle.conf hyprlock/colors.conf; do
-        [ -f "$HYPR_DEW_DIR/$f" ] && sed -i "s|__HOME__|$HOME|g" "$HYPR_DEW_DIR/$f"
-    done
-    # hypridle.conf: written when missing and updated while it is still the one we wrote, but a file you (or
-    # enable-sleep-lock.sh) changed is never overwritten
-    if [ -f "$HYPR_DEW_DIR/hypridle.conf" ]; then install_managed "$HYPR_DEW_DIR/hypridle.conf" "$HYPR_DIR/hypridle.conf"; fi
-    find "$HYPR_DEW_DIR" -type f \( -name '*.sh' -o -name '*.py' \) -exec chmod +x {} + 2>/dev/null || true
-    n=$(find "$HYPR_DEW_DIR/scripts" -maxdepth 1 -type f \( -name 'dew-*.sh' -o -name 'dew-*.py' \) | wc -l)
+    find "$DEW_HELPERS_DIR" -type f \( -name '*.sh' -o -name '*.py' \) -exec chmod +x {} + 2>/dev/null || true
+    n=$(find "$SCRIPTS_DIR" -maxdepth 1 -type f \( -name 'dew-*.sh' -o -name 'dew-*.py' \) | wc -l)
     ok "$n helper script(s) -> $SCRIPTS_DIR"
-    ok "session config, hypridle / hyprlock files -> $HYPR_DEW_DIR"
     # app launchers (Finder, Photos, Clock, ...)
     n=0
     if [ -d "$src/applications" ]; then
@@ -1622,7 +1605,7 @@ install_managed() {
     return 0
 }
 
-# DewLock is locked through lock-via-ipc.sh; dewlock.sh is the older name that hypridle setups and keybinds still call
+# DewLock is locked through lock-via-ipc.sh; dewlock.sh is a convenience shim for keybinds
 ensure_dewlock_shim() {
     [ -n "${LOCK_ROOT:-}" ] || return 0
     local f="$SCRIPTS_DIR/dewlock.sh"
@@ -1630,7 +1613,7 @@ ensure_dewlock_shim() {
     mkdir -p "$SCRIPTS_DIR"
     cat > "$f" <<SHIM
 #!/bin/sh
-# dewlock.sh: lock the screen now (kept so older hypridle / keybind setups keep working).
+# dewlock.sh: lock the screen now.
 exec sh "$LOCK_DEST/lock-via-ipc.sh" "\$@"
 SHIM
     chmod +x "$f"
@@ -1646,18 +1629,18 @@ fix_modes() { # fix_modes <installed folder>
 
 install_extras() {
     local root="$1" f n hroot
-    # helper tree: scripts (Game Mode, video wallpapers, AirDrop, lock), session config, launchers, icons
-    hroot=$(find_hypr_root "$root" || true)
-    if [ -n "$hroot" ] && install_hypr_tree "$hroot"; then
+    # helper tree: scripts (Game Mode, video wallpapers, lock), launchers, icons
+    hroot=$(find_helper_root "$root" || true)
+    if [ -n "$hroot" ] && install_helper_tree "$hroot"; then
         :
     else
-        # older layout: loose dew-*.sh / dew-*.py files somewhere in the source
+        # fallback: loose dew-*.sh / dew-*.py files somewhere in the source
         n=0
         while IFS= read -r f; do
             mkdir -p "$SCRIPTS_DIR"
             cp -f "$f" "$SCRIPTS_DIR/$(basename "$f")"; chmod +x "$SCRIPTS_DIR/$(basename "$f")"; n=$((n+1))
         done < <(find "$root" -type f \( -name 'dew-*.sh' -o -name 'dew-*.py' \) -not -path '*/.git/*' 2>/dev/null)
-        if [ "$n" -gt 0 ]; then ok "$n helper script(s) -> $SCRIPTS_DIR"; else warn "no helper scripts (dew-*.sh) and no hypr-dew/ folder in the source: Game Mode and video wallpapers will not work (the repository is missing hypr-dew/)"; fi
+        if [ "$n" -gt 0 ]; then ok "$n helper script(s) -> $SCRIPTS_DIR"; else warn "no helper scripts (dew-*.sh) found in the source: Game Mode and video wallpapers may not work"; fi
     fi
     ensure_dewlock_shim
     # sounds
@@ -1684,7 +1667,6 @@ install_extras() {
     fi
     write_start_script
     ok "start script -> $BIN_DIR/dew-start"
-    if [ "$SKIP_AUTOSTART" != 1 ] || [ "$UPDATE_MODE" = 1 ]; then write_dew_lua; fi
     # a copy of this installer: run  dew-install  any time to update, check dependencies or run the doctor
     local self="$root/install.sh"
     [ -f "$self" ] || self="${BASH_SOURCE[0]:-}"
@@ -1714,103 +1696,8 @@ write_state() {
     } > "$STATE_DIR/state.env"
 }
 
-# ───────────────────────── Hyprland autostart ─────────────────────────
-# Hyprland 0.55+ reads hyprland.lua and ignores hyprland.conf when both exist, so the autostart goes where Hyprland
-# actually looks. (The old installer always wrote "exec-once" into hyprland.conf, which a Lua session never reads.)
+# ───────────────────────── Niri / lniri autostart ─────────────────────────
 START_CMD() { printf 'sh %s' "$LINK_DIR/dew-start"; }
-
-write_dew_lua() {
-    mkdir -p "$HYPR_DIR"
-    local f="$HYPR_DIR/dew.lua"
-    if [ -f "$f" ] && ! grep -qF -- "$DEWLUA_BEGIN" "$f" && [ ! -e "$f.dew-backup" ]; then
-        cp -p "$f" "$f.dew-backup"
-        ok "saved the existing $f to $f.dew-backup"
-    fi
-    # the module that ships with the shell (DewShell/dew.lua) is the one that matches this version of the shell: use it.
-    # The copy below is only the fallback for a source tree that does not contain it.
-    local shipped="${QML_ROOT:-}/dew.lua"
-    if [ -n "${QML_ROOT:-}" ] && [ -f "$shipped" ] && grep -qF -- "$DEWLUA_BEGIN" "$shipped" && grep -qF -- "$DEWLUA_END" "$shipped"; then
-        cp -f "$shipped" "$f"
-        ok "DewShell autostart and keybinds -> $f"
-        return 0
-    fi
-    {
-        printf '%s\n' "$DEWLUA_BEGIN"
-        cat <<'DEW_LUA'
--- autostart (remove other bars / docks / notification daemons first).
--- install.sh adds this for you; dew-start waits for the compositor and restarts the shell if it crashes.
-hl.on("hyprland.start", function()
-    hl.exec_cmd("awww-daemon")
-    -- Install/update Hypridle's before_sleep_cmd hook (lid close is covered when it suspends).
-    hl.exec_cmd("sh ~/.config/quickshell/DewLock/enable-sleep-lock.sh")
-    hl.exec_cmd("sh ~/.local/bin/dew-start")
-end)
--- The Settings window floats and centres itself when it opens, so it needs no window rule.
-
--- keybinds (the name after -c is the config folder name, case-sensitive)
-local qs = "qs -c DewShell ipc call "
-
-hl.bind("SUPER + Z",          hl.dsp.exec_cmd(qs .. "settings toggle"))
-hl.bind("SUPER + V",          hl.dsp.exec_cmd(qs .. "spotlight clipboard"))
-hl.bind("SUPER + period",     hl.dsp.exec_cmd(qs .. "spotlight emoji"))
-hl.bind("SUPER + Space",      hl.dsp.exec_cmd(qs .. "spotlight toggle"))
-hl.bind("ALT + TAB",          hl.dsp.exec_cmd(qs .. "switcher next"))
-hl.bind("CTRL + ALT + W",     hl.dsp.exec_cmd(qs .. "wallpapers toggle"))
-hl.bind("PRINT",              hl.dsp.exec_cmd(qs .. "screenshot region"))
-
--- Hardware keys (laptop buttons too): volume, mute, brightness, media. DewShell handles them itself and shows its
--- on-screen display. If the shell is not running, wpctl / brightnessctl do the work instead.
--- "locked" keeps the keys working on the lock screen. Any earlier bind on the same key is dropped first, so a key never fires twice.
-local function hw(action, fallback)
-    return "sh -c '" .. qs .. "hardware " .. action .. " >/dev/null 2>&1 || " .. fallback .. "'"
-end
-local hwkeys = {
-    { "XF86AudioRaiseVolume",  hw("volumeUp",       "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"),   true  },
-    { "XF86AudioLowerVolume",  hw("volumeDown",     "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),        true  },
-    { "XF86AudioMute",         hw("mute",           "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),       false },
-    { "XF86AudioMicMute",      hw("micMute",        "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),     false },
-    { "XF86MonBrightnessUp",   hw("brightnessUp",   "brightnessctl -q set 5%+"),                         true  },
-    { "XF86MonBrightnessDown", hw("brightnessDown", "brightnessctl -q -n1 set 5%-"),                     true  },
-    { "XF86KbdBrightnessUp",   "brightnessctl -q -d '*kbd_backlight*' set 10%+",                         true  },
-    { "XF86KbdBrightnessDown", "brightnessctl -q -d '*kbd_backlight*' set 10%-",                         true  },
-    { "XF86AudioPlay",         "playerctl play-pause",                                                   false },
-    { "XF86AudioPause",        "playerctl pause",                                                        false },
-    { "XF86AudioNext",         "playerctl next",                                                         false },
-    { "XF86AudioPrev",         "playerctl previous",                                                     false },
-}
-for _, k in ipairs(hwkeys) do
-    pcall(hl.unbind, k[1])
-    hl.bind(k[1], hl.dsp.exec_cmd(k[2]), { locked = true, repeating = k[3] })
-end
-
--- DewLock (lock screen)
-hl.bind("SUPER + L",          hl.dsp.exec_cmd("sh ~/.config/quickshell/DewLock/lock-via-ipc.sh"))
-DEW_LUA
-        printf '%s\n' "$DEWLUA_END"
-    } > "$f"
-    ok "DewShell autostart and keybinds -> $f"
-}
-
-# a refreshed block is appended after an empty line: drop the empty lines left at the end first, or every run adds one
-trim_blank_tail() {
-    local f="$1" tmp; tmp=$(mktemp) || return 0
-    awk 'NF { for (i = 0; i < b; i++) print ""; b = 0; print; next } { b++ }' "$f" > "$tmp" && cat "$tmp" > "$f"
-    rm -f "$tmp"; return 0
-}
-
-lua_block() { # lua_block <with-rules 0|1>
-    printf '%s\n' "$MARK_BEGIN"
-    printf '%s\n' '-- Load the generated DewShell autostart and keybind module.'
-    printf '%s\n' 'require("dew")'
-    if [ "${1:-0}" = 1 ]; then
-        printf '%s\n' '-- Liquid Glass: blur behind the shell surfaces'
-        printf '%s\n' 'hl.layer_rule({ name = "dewdock",  match = { namespace = "dewdock"  }, blur = true, ignore_alpha = 0.2,  no_anim = true })'
-        printf '%s\n' 'hl.layer_rule({ name = "dewspot",  match = { namespace = "dewspot"  }, blur = true, ignore_alpha = 0.05, no_anim = true })'
-        printf '%s\n' 'hl.layer_rule({ name = "dewbarbg", match = { namespace = "dewbarbg" }, blur = true, ignore_alpha = 0.05, no_anim = true })'
-        printf '%s\n' 'hl.layer_rule({ name = "dewshot",  match = { namespace = "dewshot"  }, no_anim = true })'
-    fi
-    printf '%s\n' "$MARK_END"
-}
 
 add_autostart() {
     [ "$SKIP_AUTOSTART" = 1 ] && return 0
@@ -1820,8 +1707,8 @@ add_autostart() {
     for niri_dir in "$cfg_root/niri" "$cfg_root/lniri"; do
         if [ -d "$niri_dir" ] || [ "$niri_dir" = "$cfg_root/niri" ]; then
             mkdir -p "$niri_dir"
-            if [ -f "$SRC_DIR/niri-dew/dew.kdl" ]; then
-                cp -f "$SRC_DIR/niri-dew/dew.kdl" "$niri_dir/dew.kdl"
+            if [ -f "$SRC_ROOT/niri-dew/dew.kdl" ]; then
+                cp -f "$SRC_ROOT/niri-dew/dew.kdl" "$niri_dir/dew.kdl"
                 ok "Niri config snippet -> $niri_dir/dew.kdl"
                 if [ -f "$niri_dir/config.kdl" ] && ! grep -qF 'dew.kdl' "$niri_dir/config.kdl"; then
                     printf '\ninclude "dew.kdl"\n' >> "$niri_dir/config.kdl"
@@ -1839,91 +1726,8 @@ show_lock_hint() {
     say "      Mod+L { spawn \"sh\" \"-c\" \"~/.config/quickshell/$LOCK_NAME/lock-via-ipc.sh\"; }"
 }
 
-
-# ───────────────────────── graphical installer (DewInstaller) ─────────────────────────
-# DewInstaller is a Quickshell window that drives this script. It needs quickshell and a Wayland session.
-gui_possible() {
-    have qs || return 1
-    [ -n "${WAYLAND_DISPLAY:-}" ] || return 1
-    [ "$UPDATE_MODE" != 1 ] && [ "$CHECK_ONLY" != 1 ] || return 1
-    return 0
-}
-
-# ask once whether to use it (interactive runs on Arch only: the window's dependency page reads the pacman plan)
-maybe_offer_gui() {
-    [ -z "$GUI" ] && [ "$GUI_ASKED" != 1 ] || return 0
-    [ "$ASSUME_YES" != 1 ] && [ "$MODE_FLAG" != 1 ] || return 0
-    [ -r /dev/tty ] && [ -w /dev/tty ] || return 0
-    gui_possible || return 0
-    detect_pm; [ "$PM" = pacman ] || return 0
-    GUI_ASKED=1
-    if confirm "Use the graphical installer (DewInstaller) instead of the terminal?" y; then GUI=yes; else GUI=no; fi
-    return 0
-}
-
-# copy DewInstaller out of the (temporary) source into a permanent place, plus the launcher and a desktop entry
-install_gui_files() {
-    [ -n "${GUI_ROOT:-}" ] || return 1
-    safe_dest "$GUI_DEST" GUI_DEST
-    sync_files "$GUI_ROOT" "$GUI_DEST" .git || return 1
-    mkdir -p "$BIN_DIR" "$LINK_DIR" "$APPS_DIR"
-    # the GUI calls the installer through this copy (it must outlive a curl | bash download)
-    local self="$SRC_ROOT/install.sh"
-    [ -f "$self" ] || self="${BASH_SOURCE[0]:-}"
-    if [ -n "$self" ] && [ -f "$self" ]; then
-        cp -f "$self" "$BIN_DIR/.dew-install.new" && chmod +x "$BIN_DIR/.dew-install.new" \
-            && mv -f "$BIN_DIR/.dew-install.new" "$BIN_DIR/dew-install" && ln -sf "$BIN_DIR/dew-install" "$LINK_DIR/dew-install"
-    else
-        warn "could not find install.sh to copy: the graphical installer cannot call it"; return 1
-    fi
-    # install from the clone the user ran this from (a temporary download folder is gone after the run: skip it then)
-    local GUI_FROM_LINE=""
-    if [ -z "${TMP:-}" ] || [ "${SRC_ROOT#"$TMP"/}" = "$SRC_ROOT" ]; then
-        GUI_FROM_LINE="export DEW_FROM_DIR=\"$SRC_ROOT\"
-"
-    fi
-    cat > "$BIN_DIR/dew-installer" <<LAUNCH
-#!/bin/sh
-# dew-installer: opens the DewShell graphical installer (it runs $BIN_DIR/dew-install)
-export DEW_INSTALL_SH="$BIN_DIR/dew-install"
-${GUI_FROM_LINE}exec qs -p "$GUI_DEST" "\$@"
-LAUNCH
-    chmod +x "$BIN_DIR/dew-installer"; ln -sf "$BIN_DIR/dew-installer" "$LINK_DIR/dew-installer"
-    cat > "$APPS_DIR/dew-installer.desktop" <<DESK
-[Desktop Entry]
-Type=Application
-Name=DewShell Installer
-Comment=Install, update or repair DewShell
-Exec=sh $LINK_DIR/dew-installer
-Terminal=false
-Categories=System;Settings;
-DESK
-    have update-desktop-database && update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true
-    ok "graphical installer -> $GUI_DEST  (open it any time with: dew-installer)"
-    return 0
-}
-
-launch_gui() {
-    install_gui_files || return 1
-    local log pid; log="${XDG_STATE_HOME:-$HOME/.local/state}/dew/$GUI_NAME.log"
-    mkdir -p "$(dirname "$log")" 2>/dev/null || true
-    step "Opening the graphical installer"
-    if have setsid; then setsid nohup sh "$BIN_DIR/dew-installer" >"$log" 2>&1 &
-    else nohup sh "$BIN_DIR/dew-installer" >"$log" 2>&1 &
-    fi
-    pid=$!
-    sleep 3
-    if ! kill -0 "$pid" 2>/dev/null; then
-        warn "the graphical installer closed right away (log: $log)"; tail -n 5 "$log" 2>/dev/null | sed 's/^/      /'
-        return 1
-    fi
-    ok "DewInstaller is open: finish the installation in its window"
-    say "  Reopen it later with:  dew-installer     (log: $log)"
-    return 0
-}
-
 # ───────────────────────── login screen (DewGreeter + greetd) ─────────────────────────
-# DewLock's lock screen as the login screen: greetd starts a tiny Hyprland that shows it (see DewGreeter/README.md).
+# DewLock's lock screen as the login screen: greetd starts a compositor session that shows it (see DewGreeter/README.md).
 # The files go to /usr/local/share/dew-greeter, because the greeter account cannot read your home folder.
 greeter_source() { # the DewGreeter folder: the installed copy, else one next to this script or in the clone it was started from
     local d
@@ -1959,7 +1763,7 @@ login_setup() {
     local src stage
     src=$(greeter_source) || die "$GREETER_NAME was not found: install DewShell from a source that contains the $GREETER_NAME folder"
     have qs || die "quickshell (qs) is not installed"
-    have Hyprland || die "Hyprland is not installed"
+    have niri || have lniri || die "niri / lniri is not installed"
     have jq || warn "jq is not installed: it will be installed with greetd"
     TMP=$(mktemp -d "${TMPDIR:-/tmp}/dew-login.XXXXXX") || die "cannot create a temporary folder"   # removed by cleanup (EXIT)
     stage="$TMP"
@@ -1967,7 +1771,7 @@ login_setup() {
     # the login screen = your DewLock (the same LockScreen.qml, shaders, fonts) + the greeter's own files
     cp -a "$LOCK_DEST"/. "$stage/sys/"
     local f
-    for f in shell.qml lock-via-ipc.sh enable-sleep-lock.sh build-shaders.sh hyprland.lua README.md spotify-canvas.py genius-lyrics.py .gitkeep; do rm -rf "$stage/sys/$f"; done
+    for f in shell.qml lock-via-ipc.sh enable-sleep-lock.sh build-shaders.sh README.md spotify-canvas.py genius-lyrics.py .gitkeep; do rm -rf "$stage/sys/$f"; done
     cp -a "$src"/. "$stage/sys/"
     mv "$stage/sys/dew-greeter" "$stage/dew-greeter"
     mv "$stage/sys/dew-greeter-apply" "$stage/apply.sh"
@@ -2011,15 +1815,7 @@ esac
 [ "$DOCTOR" = 1 ] && { run_doctor; exit 0; }
 [ "$CHECK_ONLY" = 1 ] && run_check
 maybe_menu
-[ "$GUI" = yes ] || maybe_offer_gui
-# the window has its own dependency page: when it can open now, leave the dependencies to it
-if [ "$GUI" = yes ] && [ "$DEPS_ONLY" != 1 ] && [ "$SKIP_DEPS" != 1 ] && gui_possible; then SKIP_DEPS=1; GUI_SKIPPED_DEPS=1; fi
 [ "$SKIP_DEPS" = 1 ] || check_deps
-[ "$DEPS_ONLY" = 1 ] || maybe_offer_gui     # quickshell may have just been installed above
-if [ "$GUI" = yes ] && ! gui_possible; then
-    warn "the graphical installer needs quickshell and a running Wayland session: continuing in the terminal"
-    GUI=no
-fi
 if [ "$DEPS_ONLY" = 1 ]; then enable_services; write_env_template; ensure_dirs; ok "dependencies done"; exit 0; fi
 SRC_ROOT=""
 fetch_source
@@ -2031,14 +1827,6 @@ QML_ROOT=$(find_component_root "$SRC_ROOT" "$NAME" fallback || true)
 if [ "$RESOLVED_ID" = local ]; then
     ver=$(dir_version "$QML_ROOT")
     if [ -n "$ver" ]; then RESOLVED_ID="$ver"; RESOLVED_TYPE="release"; RESOLVED_VER="$ver"; fi
-fi
-GUI_ROOT=$(find_component_root "$SRC_ROOT" "$GUI_NAME" || true)
-if [ "$GUI" = yes ]; then
-    if [ -z "$GUI_ROOT" ]; then warn "$GUI_NAME was not found in the source: continuing in the terminal"; GUI=no
-    elif launch_gui; then exit 0
-    else warn "continuing in the terminal"; GUI=no; fi
-    # the dependency check was left to the window: do it now
-    if [ "$GUI_SKIPPED_DEPS" = 1 ]; then SKIP_DEPS=0; check_deps; fi
 fi
 safe_dest "$DEST" DEW_DEST
 safe_dest "$LOCK_DEST" DEWLOCK_DEST
@@ -2074,7 +1862,6 @@ if [ -n "$LOCK_ROOT" ]; then
 fi
 fix_modes "$DEST"
 install_extras "$SRC_ROOT"
-if [ -n "$GUI_ROOT" ]; then install_gui_files || true; fi
 build_shaders "$DEST"
 write_env_template
 ensure_dirs
@@ -2108,7 +1895,6 @@ elif [ -n "${GREETER_ROOT:-}" ]; then
     say "  Login screen:        dew-install --login-screen   (use DewLock as your login screen)"
 fi
 say "  Update / repair:     dew-install      (or run ./install.sh again: it looks for news on GitHub)"
-say "  Graphical installer: dew-installer"
 say "  Find problems:       dew-install --doctor"
 say "  Roll back:           dew-update rollback"
 case ":$PATH:" in *":$LINK_DIR:"*) ;; *) say "  Note: add $LINK_DIR to your PATH to use 'dew-update' from a terminal." ;; esac
@@ -2122,4 +1908,17 @@ elif [ -n "${WAYLAND_DISPLAY:-}" ]; then
     if confirm "Start DewShell now?" y; then start_and_verify || true; fi
 else
     say "  Not inside a Wayland session: log in to Niri / lniri and DewShell starts by itself."
+fi
+if [ "$ASSUME_YES" != 1 ] && [ -r /dev/tty ] && [ -w /dev/tty ]; then
+    echo
+    printf 'Reboot now so everything starts cleanly in Niri / lniri? [y/N] ' >/dev/tty
+    read -r reboot_ans </dev/tty || reboot_ans=""
+    case "${reboot_ans:-n}" in
+        [Yy]*)
+            if have systemctl; then systemctl reboot || sudo systemctl reboot
+            elif have loginctl; then loginctl reboot
+            else sudo reboot
+            fi
+            ;;
+    esac
 fi

@@ -54,7 +54,7 @@ echo "==> Removing installed shell files..."
 rm -rf "$QS_DIR/DewShell" "$QS_DIR/DewLock"
 rm -f "$BIN_DIR/dew-start" "$BIN_DIR/dew-update" "$BIN_DIR/dew-install"
 rm -f "$NIRI_DIR/dew.kdl"
-rm -rf "$CFG_HOME/hypr-dew"
+rm -rf "$CFG_HOME/dew/scripts" "$CFG_HOME/hypr-dew"
 
 if [ -f "$NIRI_DIR/config.kdl" ] && grep -qF 'dew.kdl' "$NIRI_DIR/config.kdl"; then
     sed -i '/dew\.kdl/d' "$NIRI_DIR/config.kdl"
