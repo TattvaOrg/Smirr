@@ -137,7 +137,7 @@ say()  { printf '%s\n' "$*"; }
 step() { printf '%s==>%s %s%s%s\n' "$G" "$N" "$B" "$*" "$N"; }
 ok()   { printf '  %s✓%s %s\n' "$G" "$N" "$*"; }
 warn() { printf '  %s!%s %s\n' "$Y" "$N" "$*" >&2; }
-die()  { printf '%serror:%s %s\n' "$R" "$N" "$*" >&2; exit 1; }
+die()  { printf '%serror:%s %s\n' "$R" "$N" "$*" >&2; [ "${TX_ACTIVE:-0}" = 1 ] && tx_rollback || true; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 # sed -i that edits through a symlink (dotfile managers link config files) instead of replacing it with a plain file
 sedi() { sed -i --follow-symlinks "$@" 2>/dev/null || sed -i "$@"; }
@@ -167,7 +167,30 @@ confirm() {
     case "${ans:-$def}" in [Yy]*) return 0 ;; *) return 1 ;; esac
 }
 
-usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
+usage() {
+    local src="${BASH_SOURCE[0]:-}"
+    if [ -n "$src" ] && [ -f "$src" ]; then
+        sed -n '2,/^set -euo/p' "$src" | sed '$d' | sed 's/^# \{0,1\}//'
+    else
+        cat <<'USAGE'
+DewShell installer / updater (Niri / lniri)
+
+Usage:
+  curl -fsSL https://raw.githubusercontent.com/TattvaOrg/dew/main/install.sh | bash
+  ./install.sh [OPTIONS]
+
+Options:
+  -y, --yes             Do not ask questions (answer yes)
+      --channel CH      release (latest release) or main (main rolling)
+      --ref REF         Install a specific tag or commit
+      --from-dir DIR    Install from a local folder instead of downloading
+      --local           Install the local copy as it is
+      --doctor          Check the whole setup and explain problems
+      --uninstall       Remove DewShell (settings are kept)
+  -h, --help            Show this help message
+USAGE
+    fi
+}
 
 # ───────────────────────── arguments ─────────────────────────
 while [ $# -gt 0 ]; do
@@ -1317,9 +1340,100 @@ find_component_root() { # find_component_root <source-root> <name> [allow-root-f
     [ -n "$f" ] && dirname "$f"
 }
 
+# ───────────────────────── transactional rollback ─────────────────────────
+TX_ACTIVE=0
+TX_SNAP=""
+TX_TRACKED=()
+TX_EXISTED=()
+
+tx_track() {
+    local p="$1" i
+    for i in "${TX_TRACKED[@]:-}"; do
+        [ "$i" = "$p" ] && return 0
+    done
+    local idx="${#TX_TRACKED[@]}"
+    TX_TRACKED+=("$p")
+    if [ -e "$p" ] || [ -L "$p" ]; then
+        TX_EXISTED+=("1")
+        mkdir -p "$TX_SNAP/$idx"
+        cp -a "$p" "$TX_SNAP/$idx/item" 2>/dev/null || true
+    else
+        TX_EXISTED+=("0")
+    fi
+}
+
+tx_begin() {
+    TX_SNAP=$(mktemp -d "${TMPDIR:-/tmp}/dew-tx.XXXXXX") || die "cannot create transaction snapshot directory"
+    TX_TRACKED=()
+    TX_EXISTED=()
+    TX_ACTIVE=1
+    local cfg_root="${XDG_CONFIG_HOME:-$HOME/.config}"
+    local p
+    for p in \
+        "$DEST" "$LOCK_DEST" "$GREETER_DEST" \
+        "$BIN_DIR/dew-start" "$BIN_DIR/dew-update" "$BIN_DIR/dew-install" "$BIN_DIR/dew-greeter-sync" \
+        "$LINK_DIR/dew-start" "$LINK_DIR/dew-update" "$LINK_DIR/dew-install" "$LINK_DIR/dew-greeter-sync" \
+        "$ENV_DIR/env" "$STATE_DIR/state.env" \
+        "$cfg_root/niri/dew.kdl" "$cfg_root/niri/config.kdl" \
+        "$cfg_root/lniri/dew.kdl" "$cfg_root/lniri/config.kdl" \
+        "$FONTCONF_DIR/75-apple-emoji.conf"
+    do
+        tx_track "$p"
+    done
+    trap 'tx_on_err $LINENO "$BASH_COMMAND"' ERR
+    trap 'tx_on_abort' INT TERM
+}
+
+tx_rollback() {
+    [ "$TX_ACTIVE" = 1 ] || return 0
+    TX_ACTIVE=0
+    trap - ERR INT TERM
+    warn "Installation failed — rolling back all changes made during this run..."
+    local i p
+    for (( i=${#TX_TRACKED[@]}-1; i>=0; i-- )); do
+        p="${TX_TRACKED[$i]}"
+        rm -rf "$p" 2>/dev/null || true
+        if [ "${TX_EXISTED[$i]}" = "1" ] && [ -e "$TX_SNAP/$i/item" -o -L "$TX_SNAP/$i/item" ]; then
+            mkdir -p "$(dirname "$p")"
+            cp -a "$TX_SNAP/$i/item" "$p" 2>/dev/null || true
+        fi
+    done
+    if [ -n "${BACKUP_TS:-}" ] && [ -d "$BACKUP_DIR/$BACKUP_TS" ]; then
+        rm -rf "$BACKUP_DIR/$BACKUP_TS" 2>/dev/null || true
+    fi
+    rm -rf "$TX_SNAP" 2>/dev/null || true
+    TX_SNAP=""
+    ok "All installation changes have been rolled back."
+}
+
+tx_commit() {
+    TX_ACTIVE=0
+    trap - ERR INT TERM
+    [ -n "$TX_SNAP" ] && rm -rf "$TX_SNAP" 2>/dev/null || true
+    TX_SNAP=""
+}
+
+tx_on_err() {
+    local line="$1" cmd="$2"
+    printf '%serror:%s installation failed at line %s (%s)\n' "$R" "$N" "$line" "$cmd" >&2
+    tx_rollback
+    exit 1
+}
+
+tx_on_abort() {
+    printf '\n%serror:%s installation interrupted\n' "$R" "$N" >&2
+    tx_rollback
+    exit 130
+}
+
 # ───────────────────────── get the files ─────────────────────────
 TMP=""
-cleanup() { [ -n "$TMP" ] && rm -rf "$TMP"; return 0; }
+cleanup() {
+    [ "${TX_ACTIVE:-0}" = 1 ] && tx_rollback || true
+    [ -n "$TMP" ] && rm -rf "$TMP"
+    [ -n "${TX_SNAP:-}" ] && rm -rf "$TX_SNAP"
+    return 0
+}
 trap cleanup EXIT
 
 fetch_source() {
@@ -1330,7 +1444,7 @@ fetch_source() {
         return 0
     fi
     local here="${BASH_SOURCE[0]:-}"
-    if [ -z "$REF" ] && [ -n "$here" ] && [ -f "$here" ]; then
+    if [ -z "$REF" ] && [ "$CHANNEL_SET" != 1 ] && [ -n "$here" ] && [ -f "$here" ]; then
         local d; d=$(cd "$(dirname "$here")" && pwd)
         if [ -f "$d/shell.qml" ] || [ -f "$d/DewShell/shell.qml" ] || [ -f "$d/DewLock/shell.qml" ]; then
             SRC_ROOT="$d"
@@ -1377,7 +1491,7 @@ backup_current() { # backup_current <dest> <name>
 }
 
 # repository files that are not part of a Quickshell config (DewLock is excluded so it never ends up inside DewShell)
-EXCLUDES=(.git .github install.sh dew-update dew-start dew-scripts hypr-dew niri-dew README.md README LICENSE LICENSE.md docs screenshots scripts sounds "$LOCK_NAME" "$GREETER_NAME")
+EXCLUDES=(.git .github install.sh dew-update dew-start dew-scripts niri-dew README.md README LICENSE LICENSE.md docs screenshots scripts sounds "$LOCK_NAME" "$GREETER_NAME")
 LOCK_EXCLUDES=(.git .github)
 
 # the destination is emptied of files the source does not have (rsync --delete): refuse folders that are obviously not a
@@ -1535,10 +1649,10 @@ START
     ln -sf "$BIN_DIR/dew-start" "$LINK_DIR/dew-start"
 }
 
-# Find the helper tree (dew-scripts, or legacy hypr-dew in older releases).
+# Find the helper tree (dew-scripts).
 find_helper_root() { # find_helper_root <source-root>
     local d
-    d=$(find "$1" -maxdepth 3 -type d \( -name dew-scripts -o -name hypr-dew \) -not -path '*/.git/*' 2>/dev/null \
+    d=$(find "$1" -maxdepth 3 -type d -name dew-scripts -not -path '*/.git/*' 2>/dev/null \
         | awk '{ print length($0) " " $0 }' | sort -n | head -n1 | cut -d' ' -f2-)
     [ -n "$d" ] && printf '%s' "$d"
 }
@@ -1710,9 +1824,22 @@ add_autostart() {
             if [ -f "$SRC_ROOT/niri-dew/dew.kdl" ]; then
                 cp -f "$SRC_ROOT/niri-dew/dew.kdl" "$niri_dir/dew.kdl"
                 ok "Niri config snippet -> $niri_dir/dew.kdl"
+                if [ ! -f "$niri_dir/config.kdl" ] && [ "$niri_dir" = "$cfg_root/niri" ]; then
+                    if [ -f /etc/niri/config.kdl ]; then
+                        cp -f /etc/niri/config.kdl "$niri_dir/config.kdl"
+                    elif [ -f /usr/share/doc/niri/default-config.kdl ]; then
+                        cp -f /usr/share/doc/niri/default-config.kdl "$niri_dir/config.kdl"
+                    else
+                        : > "$niri_dir/config.kdl"
+                    fi
+                fi
                 if [ -f "$niri_dir/config.kdl" ] && ! grep -qF 'dew.kdl' "$niri_dir/config.kdl"; then
                     printf '\ninclude "dew.kdl"\n' >> "$niri_dir/config.kdl"
                     ok "Added include \"dew.kdl\" to $niri_dir/config.kdl"
+                fi
+                if [ -f "$niri_dir/config.kdl" ] && have niri; then
+                    niri validate -c "$niri_dir/config.kdl" >/dev/null 2>&1 \
+                        || warn "niri validate reported a warning for $niri_dir/config.kdl (check with: niri validate)"
                 fi
             fi
         fi
@@ -1737,7 +1864,7 @@ greeter_source() { # the DewGreeter folder: the installed copy, else one next to
     return 1
 }
 
-login_status() { # one line of JSON (the graphical installer reads it)
+login_status() { # one line of JSON
     local inst=false en=false prev="" syn=false
     [ -f "$GREETER_SYS/shell.qml" ] && [ -x /usr/local/bin/dew-greeter ] && inst=true
     systemctl is-enabled --quiet greetd.service 2>/dev/null && en=true
@@ -1838,6 +1965,8 @@ if [ "$SKIP_LOCK" != 1 ]; then
     [ -n "$LOCK_ROOT" ] || warn "DewLock was not found in the source: only DewShell will be installed"
 fi
 
+tx_begin
+
 step "Installing DewShell to $DEST"
 backup_current "$DEST" "$NAME"
 sync_files "$QML_ROOT" "$DEST" "${EXCLUDES[@]}"
@@ -1872,6 +2001,7 @@ touch "$DEST/shell.qml"
 
 if [ "$UPDATE_MODE" = 1 ]; then
     SKIP_AUTOSTART=0; add_autostart >/dev/null 2>&1 || true
+    tx_commit
     ok "updated to $RESOLVED_ID"
     exit 0
 fi
@@ -1884,6 +2014,8 @@ case "$AUTO_UPDATE" in
     no)  remove_auto_update ;;
     *)   if [ "$ASSUME_YES" != 1 ] && confirm "Check for updates automatically every day and install them?" n; then setup_auto_update; fi ;;
 esac
+
+tx_commit
 
 echo
 printf '%sDewShell %s is installed%s.%s\n' "$G" "${RESOLVED_ID:0:12}" "${LOCK_ROOT:+ (with DewLock)}" "$N"

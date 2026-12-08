@@ -48,9 +48,13 @@ lang=$(jq -r '.language // "auto"' "$S" 2>/dev/null); lang="${lang:-auto}"
 clock=$(jq -c '{f: .lockClockFont, w: .lockClockWeight, m: .lockClockMaterial, d: .lockClockDate, i: .lockClockIntensity, c: .lockClockTint}' "$S" 2>/dev/null)
 [ -n "$clock" ] || clock='{}'
 
-# ── keyboard layout of the running Hyprland (the greeter uses it, so the password is typed on the same layout) ──
-kb=$(hyprctl getoption input:kb_layout -j 2>/dev/null | jq -r '.str // empty' 2>/dev/null)
-kv=$(hyprctl getoption input:kb_variant -j 2>/dev/null | jq -r '.str // empty' 2>/dev/null)
+# ── keyboard layout of the running system / Niri session ──
+kb=""
+kv=""
+if command -v localectl >/dev/null 2>&1; then
+    kb=$(localectl status 2>/dev/null | awk -F: '/X11 Layout/ {gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2; exit}')
+    kv=$(localectl status 2>/dev/null | awk -F: '/X11 Variant/ {gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2; exit}')
+fi
 [ -n "$kb" ] && printf '%s\n%s\n' "$kb" "$kv" > "$D/kb"
 
 jq -n --arg name "$name" --arg avatar "$avatar" --arg wallpaper "$wall" --argjson use24h "$h" --arg lang "$lang" --argjson clock "$clock" \

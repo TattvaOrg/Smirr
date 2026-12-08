@@ -1,6 +1,6 @@
 // WindowBar — the macOS window controls, on every window.
 //
-// Hyprland draws no titlebars, so DewShell draws them: the three lights (and, if you like, the app's icon and name)
+// Niri / lniri draws no titlebars, so DewShell draws them: the three lights (and, if you like, the app's icon and name)
 // float at the top-left of whatever window is focused. Only the controls take clicks; the rest of the window is
 // untouched. DewShell's own windows draw their own, so they are skipped.
 //
@@ -10,7 +10,6 @@ import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import "I18n.js" as I18n
 import "Fonts.js" as Fonts
 
@@ -31,14 +30,7 @@ Scope {
     readonly property var clients: hub ? (hub.glassClients || []) : []
     // which window has focus, from the same toplevel manager the menu bar uses
     readonly property var activeTl: ToplevelManager.activeToplevel
-    readonly property string activeAddr: {
-        if (hub && hub.comp && hub.comp.isNiri) return hub.comp.activeAddress;
-        if (!activeTl) return "";
-        var ts = Hyprland.toplevels.values;
-        for (var i = 0; i < ts.length; i++)
-            if (ts[i].wayland === activeTl) return "0x" + String(ts[i].address).replace(/^0x/, "");
-        return "";
-    }
+    readonly property string activeAddr: (hub && hub.comp) ? hub.comp.activeAddress : ""
     readonly property var active: {
         for (var i = 0; i < clients.length; i++) {
             var c = clients[i];
@@ -54,22 +46,18 @@ Scope {
     // Window positions come from the shell's geometry feed, which only runs when something asks for it (the glass
     // did; in Opaque nothing did, so the controls had nowhere to go)
     Binding { target: root.hub; property: "winBarWantsGeo"; value: root.enabled; when: root.hub !== null }
-    function dispatch(d) { Hyprland.dispatch(d + "({ window = \"address:" + activeAddr + "\" })"); }
     function close() {
         var a = activeAddr;
         var go = function () {
             if (hub && hub.comp) hub.comp.closeWindow(a);
-            else Hyprland.dispatch('hl.dsp.window.close({ window = "address:' + a + '" })');
         };
         if (hub && hub.closeQuietly) hub.closeQuietly(go); else go();     // live captures pause for a moment first
     }
     function minimize() {
         if (hub && hub.comp) hub.comp.minimizeWindow(activeAddr);
-        else Hyprland.dispatch('hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:' + activeAddr + '" })');
     }
     function zoom() {
         if (hub && hub.comp) hub.comp.zoomWindow(activeAddr, false);
-        else Hyprland.dispatch('hl.dsp.window.fullscreen_state({ internal = 2, client = 0, window = "address:' + activeAddr + '" })');
     }
 
     Variants {
@@ -88,7 +76,7 @@ Scope {
             mask: Region { item: cluster }
 
             readonly property var c: root.active
-            readonly property var mon: (root.hub && root.hub.comp) ? root.hub.comp.monitorForScreen(modelData) : Hyprland.monitorFor(modelData)
+            readonly property var mon: (root.hub && root.hub.comp) ? root.hub.comp.monitorForScreen(modelData) : null
             readonly property bool here: c && c.monitor !== undefined && modelData && mon && mon.id === c.monitor
             readonly property real wx: c ? c.at[0] - modelData.x : 0
             readonly property real wy: c ? c.at[1] - modelData.y : 0

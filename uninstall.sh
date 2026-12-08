@@ -31,6 +31,7 @@ CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 BIN_DIR="$HOME/.local/bin"
 QS_DIR="$CFG_HOME/quickshell"
 NIRI_DIR="$CFG_HOME/niri"
+LNIRI_DIR="$CFG_HOME/lniri"
 
 if [ "$YES" != 1 ] && [ -t 0 ]; then
     printf "Uninstall Dew (DewShell) and DewLock from %s? [y/N] " "$HOME"
@@ -53,13 +54,15 @@ fi
 echo "==> Removing installed shell files..."
 rm -rf "$QS_DIR/DewShell" "$QS_DIR/DewLock"
 rm -f "$BIN_DIR/dew-start" "$BIN_DIR/dew-update" "$BIN_DIR/dew-install"
-rm -f "$NIRI_DIR/dew.kdl"
-rm -rf "$CFG_HOME/dew/scripts" "$CFG_HOME/hypr-dew"
+rm -f "$NIRI_DIR/dew.kdl" "$LNIRI_DIR/dew.kdl"
+rm -rf "$CFG_HOME/dew/scripts"
 
-if [ -f "$NIRI_DIR/config.kdl" ] && grep -qF 'dew.kdl' "$NIRI_DIR/config.kdl"; then
-    sed -i '/dew\.kdl/d' "$NIRI_DIR/config.kdl"
-    echo "    Removed dew.kdl include from $NIRI_DIR/config.kdl"
-fi
+for d in "$NIRI_DIR" "$LNIRI_DIR"; do
+    if [ -f "$d/config.kdl" ] && grep -qF 'dew.kdl' "$d/config.kdl"; then
+        sed -i '/dew\.kdl/d' "$d/config.kdl"
+        echo "    Removed dew.kdl include from $d/config.kdl"
+    fi
+done
 
 if [ "$KEEP_CONFIG" != 1 ]; then
     echo "==> Removing saved settings and cache..."

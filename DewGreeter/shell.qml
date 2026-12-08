@@ -1,7 +1,7 @@
 // DewGreeter: the DewShell login screen. It shows DewLock's lock screen (LockScreen.qml, the same file, copied here by
 // `dew-install --login-screen`) and logs in through greetd instead of unlocking a session.
 //
-//   greetd  ->  /usr/local/bin/dew-greeter  ->  a tiny Hyprland  ->  qs -p <this folder>  ->  Greetd.launch(session)
+//   greetd  ->  /usr/local/bin/dew-greeter  ->  a tiny Niri/lniri  ->  qs -p <this folder>  ->  Greetd.launch(session)
 //
 //   DEWGREETER_PREVIEW=1 qs -p <this folder>     try it as a window over your desktop (nothing is logged in; any password
 //                                                 "works"; Ctrl+Shift+Q closes it, and it closes by itself after 90 s)
@@ -13,7 +13,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import Quickshell.Services.Greetd
 
 ShellRoot {
@@ -50,29 +49,35 @@ ShellRoot {
         if (sessions.length > 1) sessionIdx = (sessionIdx + 1) % sessions.length;
     }
     function launchSession() {
-        var s = sessions.length > 0 ? sessions[Math.min(sessionIdx, sessions.length - 1)] : { name: "Hyprland", exec: "Hyprland" };
+        var s = sessions.length > 0 ? sessions[Math.min(sessionIdx, sessions.length - 1)] : { name: "Niri", exec: "niri-session" };
         var cmd = String(s.exec).replace(/%[a-zA-Z%]/g, "").trim();
         // remember the choices for the next boot (detached: this process quits as the session starts)
         Quickshell.execDetached(["sh", "-c", "d=\"$1/state\"; printf %s \"$2\" > \"$d/last-user\"; printf %s \"$3\" > \"$d/last-session\"",
                                  "sh", stateRoot, loginUser, String(s.name)]);
-        // greetd already runs this through "sh -c" (after sourcing the profile) with "exec" in front, so it must be a plain
-        // command line, not wrapped in another sh -lc. Hyprland 0.53+ wants to be started through start-hyprland.
-        cmd = cmd.replace(/^(\/usr\/bin\/)?Hyprland(\s|$)/, "start-hyprland$2");
         // the session's output goes to ~/.cache/dew-session.log (the TTY is gone once the login screen quits)
         var inner = "mkdir -p \"$HOME/.cache\" 2>/dev/null; exec " + cmd + " >>\"$HOME/.cache/dew-session.log\" 2>&1";
         Greetd.launch(["sh -c '" + inner.replace(/'/g, "'\\''") + "'"],
-                      ["XDG_SESSION_TYPE=wayland", "XDG_CURRENT_DESKTOP=Hyprland", "XDG_SESSION_DESKTOP=Hyprland"], true);
+                      ["XDG_SESSION_TYPE=wayland", "XDG_CURRENT_DESKTOP=niri", "XDG_SESSION_DESKTOP=niri"], true);
     }
 
     // the monitor that has the pointer / focus gets the full layout, the others show the wallpaper and the clock
     property string primary: ""
-    function pickPrimary() { if (primary === "" && Hyprland.focusedMonitor) primary = Hyprland.focusedMonitor.name; }
+    Process {
+        id: niriPrimaryProc
+        command: ["sh", "-c", "niri msg -j focused-output 2>/dev/null | jq -r '.name // empty'"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var n = text.trim();
+                if (root.primary === "" && n !== "") root.primary = n;
+            }
+        }
+    }
+    function pickPrimary() { if (primary === "" && !niriPrimaryProc.running) niriPrimaryProc.running = true; }
     Component.onCompleted: pickPrimary()
     Timer {
         interval: 500; running: true
         onTriggered: if (root.primary === "" && Quickshell.screens.length > 0) root.primary = Quickshell.screens[0].name
     }
-    Connections { target: Hyprland; function onFocusedMonitorChanged() { root.pickPrimary(); } }
 
     // ── the state object LockScreen.qml expects (same names as DewLock's) ──
     QtObject {
@@ -154,10 +159,10 @@ ShellRoot {
                 for (i = 0; i < us.length; i++) if (us[i].user === o.lastUser) { us.unshift(us.splice(i, 1)[0]); break; }
                 root.users = us;
                 root.userIdx = 0;
-                // the last session, else Hyprland, else the first one
+                // the last session, else Niri / lniri, else the first one
                 var pick = -1;
                 for (i = 0; i < root.sessions.length; i++) if (root.sessions[i].name === o.lastSession) { pick = i; break; }
-                if (pick < 0) for (i = 0; i < root.sessions.length; i++) if (/hyprland/i.test(root.sessions[i].exec + root.sessions[i].name)) { pick = i; break; }
+                if (pick < 0) for (i = 0; i < root.sessions.length; i++) if (/l?niri/i.test(root.sessions[i].exec + root.sessions[i].name)) { pick = i; break; }
                 root.sessionIdx = Math.max(0, pick);
                 root.applyLanguage();
             }
