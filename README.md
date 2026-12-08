@@ -134,3 +134,7 @@ Default binds included in `dew.kdl`:
 * **Qt 6.5+** (`qt6-declarative`, `qt6-wayland`, `qt6-shadertools`, `qt6-svg`)
 * **Wallpaper daemon:** `awww` (recommended) or `swww`
 * **Optional tools:** `grim`, `slurp`, `wf-recorder`, `wl-clipboard`, `cliphist`, `brightnessctl`, `networkmanager`, `bluez`, `libnotify`, `jq`, `zenity`
+
+## Credit
+
+- Rather than creating the universe from scratch ,shell's base is taken from a [MacShell](https://github.com/0-ss/MacShell) and decided to modify it heavily based on own perspective.
