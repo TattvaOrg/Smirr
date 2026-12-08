@@ -1128,71 +1128,57 @@ select_channel() {
     [ "$CHANNEL_SET" = 1 ] || [ "$LOCAL_ONLY" = 1 ] || [ -n "$REF" ] || [ -n "$FROM_DIR" ] && return 0
     [ "$ASSUME_YES" = 1 ] || [ "$UPDATE_MODE" = 1 ] && return 0
     [ -r /dev/tty ] && [ -w /dev/tty ] || return 0
-    local ans=""
+    local ans="" inst=""
+    if [ -f "$STATE_DIR/state.env" ] && [ -d "$DEST" ]; then
+        inst=$(installed_version); inst="${inst:-$(state_get installed)}"
+    fi
     say ""
-    say "${B}DewShell Installer (Niri / lniri)${N}"
+    if [ -n "$inst" ]; then
+        say "${B}DewShell Installer (Niri / lniri)${N} ${D}(installed: ${inst:0:12})${N}"
+    else
+        say "${B}DewShell Installer (Niri / lniri)${N}"
+    fi
     {
         printf '\n  1) Latest release  (recommended, stable)\n'
-        printf '  2) Main rolling    (newest commits from main)\n\n'
-        printf 'Choose channel [1]: '
+        printf '  2) Main rolling    (newest commits from main)\n'
+        if [ -n "$inst" ]; then
+            printf '  3) Check for updates\n'
+            printf '  4) Check this setup (doctor)\n'
+            printf '  5) Login screen (set up / remove)\n'
+            printf '  6) Uninstall shell\n'
+            printf '  q) Quit\n'
+        fi
+        printf '\nChoose option [1]: '
     } >/dev/tty
     read -r ans </dev/tty || ans=""
     case "${ans:-1}" in
-        2) CHANNEL="main" ;;
-        *) CHANNEL="release" ;;
-    esac
-    CHANNEL_SET=1
-    HANDS_FREE=1
-    ok "Selected channel: $CHANNEL (installing automatically)"
-}
-
-maybe_menu() {
-    [ "$MODE_FLAG" = 1 ] || [ "$ASSUME_YES" = 1 ] && return 0
-    [ -r /dev/tty ] && [ -w /dev/tty ] || return 0
-    if [ ! -f "$STATE_DIR/state.env" ] || [ ! -d "$DEST" ]; then
-        select_channel
-        return 0
-    fi
-    local inst ans latest
-    inst=$(installed_version); inst="${inst:-$(state_get installed)}"
-    say ""
-    say "${B}DewShell${N} (installed: ${inst:-unknown})"
-    {
-        printf '\n  1) Install / update shell\n'
-        printf '  2) Check for updates\n'
-        printf '  3) Uninstall shell\n'
-        printf '  4) Bind help\n'
-        printf '  5) Check this setup (doctor)\n'
-        printf '  6) Login screen (set up / remove)\n'
-        printf '  q) Quit\n\n'
-        printf 'Choose [1]: '
-    } >/dev/tty
-    read -r ans </dev/tty || ans=""
-    case "${ans:-1}" in
-        1) select_channel; return 0 ;;
+        1)
+            CHANNEL="release"
+            CHANNEL_SET=1
+            HANDS_FREE=1
+            ok "Selected channel: $CHANNEL (installing automatically)"
+            ;;
         2)
+            CHANNEL="main"
+            CHANNEL_SET=1
+            HANDS_FREE=1
+            ok "Selected channel: $CHANNEL (installing automatically)"
+            ;;
+        3)
+            [ -n "$inst" ] || exit 0
             have curl || die "curl is required to check for updates"
             step "Checking for updates"
             if ! try_resolve; then warn "could not reach GitHub (repo $REPO), check your connection"; exit 1; fi
-            latest="${RESOLVED_VER:-$RESOLVED_ID}"
-            inst=$(installed_version); inst="${inst:-$(state_get installed)}"
+            local latest="${RESOLVED_VER:-$RESOLVED_ID}"
             if is_current; then ok "up to date (${inst:0:12})"; exit 0; fi
             say "  installed: ${inst:0:12}"
             say "  latest:    ${latest:0:12}"
             confirm "An update is available. Install it now?" y && { HANDS_FREE=1; return 0; }
             exit 0
             ;;
-        3)
-            confirm "Remove DewShell and DewLock (your settings are kept)?" n && do_uninstall
-            exit 0
-            ;;
-        4)
-            say "  Opening: $BIND_HELP_URL"
-            if have xdg-open; then nohup xdg-open "$BIND_HELP_URL" >/dev/null 2>&1 & fi
-            exit 0
-            ;;
-        5) run_doctor; exit 0 ;;
-        6)
+        4) [ -n "$inst" ] && { run_doctor; exit 0; }; exit 0 ;;
+        5)
+            [ -n "$inst" ] || exit 0
             if [ -f "$GREETER_SYS/shell.qml" ]; then
                 if confirm "The login screen is set up. Remove it and bring the old one back?" n; then login_remove; else login_setup; fi
             else
@@ -1200,8 +1186,19 @@ maybe_menu() {
             fi
             exit 0
             ;;
+        6)
+            [ -n "$inst" ] || exit 0
+            confirm "Remove DewShell and DewLock (your settings are kept)?" n && do_uninstall
+            exit 0
+            ;;
         *) exit 0 ;;
     esac
+}
+
+maybe_menu() {
+    [ "$MODE_FLAG" = 1 ] || [ "$ASSUME_YES" = 1 ] && return 0
+    [ -r /dev/tty ] && [ -w /dev/tty ] || return 0
+    select_channel
 }
 
 # ───────────────────────── GitHub helpers ─────────────────────────
