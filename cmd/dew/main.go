@@ -631,30 +631,10 @@ func main() {
 		os.Exit(cmdSetLoginWallpaper(p, wp))
 	case "get-login-wallpaper":
 		os.Exit(cmdGetLoginWallpaper(p))
-	case "settings":
-		os.Exit(cmdSettings(os.Args[2:]))
 	case "-h", "--help", "help", "":
 		printHelp()
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown command: %s (try: dew --help)\n", arg)
 		os.Exit(1)
 	}
-}
-
-func cmdSettings(args []string) int {
-	if _, err := exec.LookPath("qs"); err != nil {
-		fmt.Fprintln(os.Stderr, "dew: qs (quickshell) not found in PATH")
-		return 1
-	}
-	ipcArgs := []string{"-c", "DewShell", "ipc", "call", "settings", "open"}
-	if len(args) > 0 && strings.TrimSpace(args[0]) != "" {
-		ipcArgs = []string{"-c", "DewShell", "ipc", "call", "settings", "pane", strings.TrimSpace(args[0])}
-	}
-	cmd := exec.Command("qs", ipcArgs...)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		return 1
-	}
-	return 0
 }
