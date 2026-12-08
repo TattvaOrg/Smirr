@@ -1319,8 +1319,8 @@ tx_begin() {
     local p
     for p in \
         "$DEST" "$LOCK_DEST" "$GREETER_DEST" \
-        "$BIN_DIR/dew-start" "$BIN_DIR/dew-update" "$BIN_DIR/dew-install" "$BIN_DIR/dew-greeter-sync" \
-        "$LINK_DIR/dew-start" "$LINK_DIR/dew-update" "$LINK_DIR/dew-install" "$LINK_DIR/dew-greeter-sync" \
+        "$BIN_DIR/dew" "$BIN_DIR/dew-start" "$BIN_DIR/dew-update" "$BIN_DIR/dew-install" "$BIN_DIR/dew-greeter-sync" \
+        "$LINK_DIR/dew" "$LINK_DIR/dew-start" "$LINK_DIR/dew-update" "$LINK_DIR/dew-install" "$LINK_DIR/dew-greeter-sync" \
         "$ENV_DIR/env" "$STATE_DIR/state.env" \
         "$cfg_root/niri/dew.kdl" "$cfg_root/niri/config.kdl" \
         "$cfg_root/lniri/dew.kdl" "$cfg_root/lniri/config.kdl" \
@@ -1689,6 +1689,91 @@ fix_modes() { # fix_modes <installed folder>
     return 0
 }
 
+write_dew_cli() {
+    mkdir -p "$BIN_DIR" "$LINK_DIR"
+    cat > "$BIN_DIR/.dew.new" <<'DEWCLI'
+#!/usr/bin/env bash
+set -euo pipefail
+
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+STATE_FILE="$DATA_HOME/dew/state.env"
+BIN_DIR="$DATA_HOME/dew/bin"
+LINK_DIR="$HOME/.local/bin"
+
+state_val() {
+    [ -f "$STATE_FILE" ] || return 0
+    grep -m1 "^$1=" "$STATE_FILE" 2>/dev/null | cut -d= -f2- | tr -d '\r' || true
+}
+
+show_version() {
+    if [ ! -f "$STATE_FILE" ]; then
+        echo "DewShell: not installed (no $STATE_FILE)" >&2
+        exit 1
+    fi
+    local ch ch_pref inst ver short
+    ch=$(state_val channel)
+    ch_pref=$(state_val channel_pref)
+    inst=$(state_val installed)
+    ver=$(state_val installed_version)
+    short="${inst:0:7}"
+
+    case "${ch_pref:-$ch}" in
+        main|rolling)
+            if [ -n "$short" ]; then
+                printf 'DewShell rolling main (%s)\n' "$short"
+            else
+                printf 'DewShell rolling main\n'
+            fi
+            ;;
+        release)
+            local r="${inst#v}"
+            [ -n "$r" ] || r="${ver:-unknown}"
+            printf 'DewShell %s (release)\n' "$r"
+            ;;
+        *)
+            printf 'DewShell %s (%s)\n' "${ver:-${short:-unknown}}" "${ch_pref:-${ch:-local}}"
+            ;;
+    esac
+}
+
+case "${1:-}" in
+    -v|--version|version)
+        show_version
+        ;;
+    doctor|status)
+        exec "$LINK_DIR/dew-install" --doctor
+        ;;
+    start)
+        exec sh "$LINK_DIR/dew-start" "${@:2}"
+        ;;
+    update)
+        exec "$LINK_DIR/dew-install" "${@:2}"
+        ;;
+    uninstall)
+        exec "$LINK_DIR/dew-install" --uninstall
+        ;;
+    -h|--help|help|"")
+        cat <<'EOF'
+Usage: dew <command>
+
+Commands:
+  -v, --version    Show installed DewShell version and channel (release or rolling main)
+  status, doctor   Check DewShell setup, compositor config, and logs
+  start            Start DewShell
+  update           Update DewShell
+  uninstall        Uninstall DewShell
+EOF
+        ;;
+    *)
+        echo "Unknown command: $1 (try: dew --help)" >&2
+        exit 1
+        ;;
+esac
+DEWCLI
+    chmod +x "$BIN_DIR/.dew.new" && mv -f "$BIN_DIR/.dew.new" "$BIN_DIR/dew"
+    ln -sf "$BIN_DIR/dew" "$LINK_DIR/dew"
+}
+
 install_extras() {
     local root="$1" f n hroot
     # helper tree: scripts (Game Mode, video wallpapers, lock), launchers, icons
@@ -1729,6 +1814,8 @@ install_extras() {
     fi
     write_start_script
     ok "start script -> $BIN_DIR/dew-start"
+    write_dew_cli
+    ok "dew CLI -> $LINK_DIR/dew"
     # a copy of this installer: run  dew-install  any time to update, check dependencies or run the doctor
     local self="$root/install.sh"
     [ -f "$self" ] || self="${BASH_SOURCE[0]:-}"
@@ -1767,12 +1854,12 @@ add_autostart() {
     local cfg_root="${XDG_CONFIG_HOME:-$HOME/.config}"
     local niri_dir
     for niri_dir in "$cfg_root/niri" "$cfg_root/lniri"; do
-        if [ -d "$niri_dir" ] || [ "$niri_dir" = "$cfg_root/niri" ]; then
+        if [ -d "$niri_dir" ] || [ "$niri_dir" = "$cfg_root/niri" ] || { [ "$niri_dir" = "$cfg_root/lniri" ] && have lniri; }; then
             mkdir -p "$niri_dir"
             if [ -f "$SRC_ROOT/niri-dew/dew.kdl" ]; then
                 cp -f "$SRC_ROOT/niri-dew/dew.kdl" "$niri_dir/dew.kdl"
                 ok "Niri config snippet -> $niri_dir/dew.kdl"
-                if [ ! -f "$niri_dir/config.kdl" ] && [ "$niri_dir" = "$cfg_root/niri" ]; then
+                if [ ! -f "$niri_dir/config.kdl" ]; then
                     if [ -f /etc/niri/config.kdl ]; then
                         cp -f /etc/niri/config.kdl "$niri_dir/config.kdl"
                     elif [ -f /usr/share/doc/niri/default-config.kdl ]; then
@@ -1967,6 +2054,7 @@ tx_commit
 
 echo
 printf '%sDewShell %s is installed%s.%s\n' "$G" "${RESOLVED_ID:0:12}" "${LOCK_ROOT:+ (with DewLock)}" "$N"
+say "  Version / status:    dew -v           (or: dew doctor)"
 say "  Start it:            sh $LINK_DIR/dew-start      (or: qs -c $NAME)"
 [ -n "$LOCK_ROOT" ] && show_lock_hint
 if [ -f "$GREETER_SYS/shell.qml" ]; then
