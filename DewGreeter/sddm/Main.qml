@@ -1,4 +1,5 @@
-// Dew SDDM Theme (Qt6 / SddmComponents 2.0) — macOS Tahoe-style Liquid Glass login screen.
+// Dew SDDM Theme (Qt6 / SddmComponents 2.0) — macOS Tahoe-style Liquid Glass login screen,
+// matching DewLock's profile avatar and password pill.
 import QtQuick
 import QtQuick.Effects
 import SddmComponents 2.0
@@ -9,6 +10,8 @@ Rectangle {
     height: 1080
     color: "#090b10"
 
+    readonly property real u: Math.max(0.85, Math.min(1.25, height / 1080))
+
     property string wallpaperPath: (config && config.wallpaper) ? String(config.wallpaper) : ""
     property string avatarPath: (config && config.avatar) ? String(config.avatar) : ""
     property bool use24h: !(config && String(config.use24h) === "false")
@@ -18,6 +21,7 @@ Rectangle {
     property int sessionIdx: pickDefaultSession()
     property string message: ""
     property bool busy: false
+    property int fails: 0
     property var now: new Date()
 
     function pickDefaultSession() {
@@ -52,8 +56,7 @@ Rectangle {
         if (avatarPath !== "") return "file://" + avatarPath;
         if (!userModel || userModel.rowCount() === 0) return "";
         var idx = userModel.index(userIdx, 0);
-        var icon = String(userModel.data(idx, Qt.UserRole + 4) || "");
-        return icon;
+        return String(userModel.data(idx, Qt.UserRole + 4) || "");
     }
 
     function currentSessionName() {
@@ -74,6 +77,7 @@ Rectangle {
         function onLoginFailed() {
             root.busy = false;
             passInput.text = "";
+            root.fails++;
             root.message = "Incorrect password";
             msgClearTimer.restart();
             passInput.forceActiveFocus();
@@ -116,27 +120,27 @@ Rectangle {
         color: "#22000000"
     }
 
-    // Top-right status + session pill
+    // Top-right session pill
     Row {
         anchors.top: parent.top
         anchors.right: parent.right
-        anchors.margins: 28
-        spacing: 10
+        anchors.margins: 28 * root.u
+        spacing: 10 * root.u
 
         Rectangle {
-            height: 32
-            width: sessLbl.implicitWidth + 28
-            radius: 16
-            color: "#38121622"
+            height: 32 * root.u
+            width: sessLbl.implicitWidth + 28 * root.u
+            radius: height / 2
+            color: Qt.rgba(1, 1, 1, 0.14)
             border.width: 1
-            border.color: "#44ffffff"
+            border.color: Qt.rgba(1, 1, 1, 0.24)
             Text {
                 id: sessLbl
                 anchors.centerIn: parent
                 text: root.currentSessionName()
                 color: "#f2f5fa"
                 font.family: root.famBold
-                font.pixelSize: 13
+                font.pixelSize: 13 * root.u
             }
             MouseArea {
                 anchors.fill: parent
@@ -155,14 +159,14 @@ Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         anchors.topMargin: Math.round(parent.height * 0.12)
-        spacing: 4
+        spacing: 4 * root.u
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: Qt.formatDate(root.now, "dddd, MMMM d")
             color: "#e6edf7"
             font.family: root.famBold
-            font.pixelSize: 22
+            font.pixelSize: 22 * root.u
         }
 
         Text {
@@ -170,43 +174,75 @@ Rectangle {
             text: root.use24h ? Qt.formatTime(root.now, "HH:mm") : Qt.formatTime(root.now, "h:mm")
             color: "#ffffff"
             font.family: root.famBold
-            font.pixelSize: 96
+            font.pixelSize: 96 * root.u
             font.letterSpacing: -2
         }
     }
 
-    // Center-bottom user avatar + glass password pill
+    // Center-bottom profile + password pill (matching DewLock/LockScreen.qml)
     Column {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: Math.round(parent.height * 0.14)
-        spacing: 14
+        anchors.bottomMargin: 78 * root.u
+        spacing: 10 * root.u
 
         // Avatar
-        Rectangle {
-            width: 82
-            height: 82
-            radius: 41
+        Item {
             anchors.horizontalCenter: parent.horizontalCenter
-            color: "#40ffffff"
-            border.width: 1.5
-            border.color: "#66ffffff"
-            clip: true
+            width: 70 * root.u
+            height: width
+            scale: (passInput.activeFocus || passInput.text.length > 0) ? 1.0 : 0.94
+            Behavior on scale { NumberAnimation { duration: 650; easing.type: Easing.OutQuint } }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: width / 2
+                color: Qt.rgba(1, 1, 1, 0.16)
+                Text {
+                    anchors.centerIn: parent
+                    visible: avatarImg.status !== Image.Ready
+                    text: root.currentUserDisplay().charAt(0).toUpperCase()
+                    color: "white"
+                    font.family: root.famBold
+                    font.pixelSize: 30 * root.u
+                    font.weight: Font.DemiBold
+                }
+            }
+
+            Item {
+                id: avMask
+                anchors.fill: parent
+                visible: false
+                layer.enabled: true
+                layer.smooth: true
+                Rectangle { anchors.fill: parent; radius: width / 2; color: "black" }
+            }
 
             Image {
+                id: avatarImg
                 anchors.fill: parent
                 source: root.currentUserIcon()
                 fillMode: Image.PreserveAspectCrop
-                visible: status === Image.Ready
+                asynchronous: true
+                smooth: true
+                mipmap: true
+                sourceSize: Qt.size(256, 256)
+                layer.enabled: true
+                layer.smooth: true
+                layer.effect: MultiEffect {
+                    maskEnabled: true
+                    maskSource: avMask
+                    maskThresholdMin: 0.5
+                    maskSpreadAtMin: 1.0
+                }
             }
 
-            Text {
-                anchors.centerIn: parent
-                visible: parent.children[0].status !== Image.Ready
-                text: root.currentUserDisplay().charAt(0).toUpperCase()
-                color: "#ffffff"
-                font.family: root.famBold
-                font.pixelSize: 32
+            Rectangle {
+                anchors.fill: parent
+                radius: width / 2
+                color: "transparent"
+                border.width: 1
+                border.color: Qt.rgba(1, 1, 1, 0.22)
             }
 
             MouseArea {
@@ -221,66 +257,213 @@ Rectangle {
             }
         }
 
+        // Username
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.currentUserDisplay()
-            color: "#ffffff"
+            color: "white"
             font.family: root.famBold
-            font.pixelSize: 18
+            font.pixelSize: 15 * root.u
+            font.weight: Font.DemiBold
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                shadowEnabled: true
+                shadowBlur: 0.5
+                shadowOpacity: 0.3
+                shadowVerticalOffset: 1
+            }
         }
 
-        // Glass password field
-        Rectangle {
-            id: passPill
-            width: 260
-            height: 40
-            radius: 20
+        // Password pill
+        Item {
+            id: pwBox
             anchors.horizontalCenter: parent.horizontalCenter
-            color: "#45141824"
-            border.width: 1
-            border.color: passInput.activeFocus ? "#99ffffff" : "#55ffffff"
+            width: (passInput.text.length > 0 || passInput.activeFocus ? 236 : 210) * root.u
+            height: 36 * root.u
+            Behavior on width { NumberAnimation { duration: 450; easing.type: Easing.OutQuint } }
 
-            TextInput {
-                id: passInput
+            readonly property bool pressed: pwMa.pressed
+            transform: [
+                Translate { id: shakeT; x: 0 },
+                Scale {
+                    origin.x: pwBox.width / 2
+                    origin.y: pwBox.height / 2
+                    xScale: pwBox.pressed ? 1.045 : 1.0
+                    yScale: pwBox.pressed ? 0.86 : 1.0
+                    Behavior on xScale { NumberAnimation { duration: pwBox.pressed ? 140 : 420; easing.type: Easing.OutQuint } }
+                    Behavior on yScale { NumberAnimation { duration: pwBox.pressed ? 140 : 420; easing.type: Easing.OutQuint } }
+                }
+            ]
+
+            SequentialAnimation {
+                id: shake
+                NumberAnimation { target: shakeT; property: "x"; to: -16 * root.u; duration: 55; easing.type: Easing.OutQuint }
+                NumberAnimation { target: shakeT; property: "x"; to: 14 * root.u; duration: 80; easing.type: Easing.InOutQuad }
+                NumberAnimation { target: shakeT; property: "x"; to: -10 * root.u; duration: 75; easing.type: Easing.InOutQuad }
+                NumberAnimation { target: shakeT; property: "x"; to: 7 * root.u; duration: 70; easing.type: Easing.InOutQuad }
+                NumberAnimation { target: shakeT; property: "x"; to: -3 * root.u; duration: 65; easing.type: Easing.InOutQuad }
+                NumberAnimation { target: shakeT; property: "x"; to: 0; duration: 90; easing.type: Easing.OutQuint }
+            }
+            Connections {
+                target: root
+                function onFailsChanged() { if (root.fails > 0) shake.restart(); }
+            }
+
+            // Glass pill backdrop
+            Rectangle {
                 anchors.fill: parent
-                anchors.leftMargin: 18
-                anchors.rightMargin: 42
-                verticalAlignment: TextInput.AlignVCenter
-                echoMode: TextInput.Password
-                color: "#ffffff"
-                font.family: root.fam
-                font.pixelSize: 15
-                focus: true
-                enabled: !root.busy
-                onAccepted: root.submit()
-
-                Text {
-                    anchors.fill: parent
-                    verticalAlignment: Text.AlignVCenter
-                    text: root.busy ? "Signing in..." : "Enter Password"
-                    color: "#99ffffff"
-                    font.family: root.fam
-                    font.pixelSize: 14
-                    visible: passInput.text.length === 0
+                radius: height / 2
+                color: Qt.rgba(1, 1, 1, 0.18)
+                border.width: 1
+                border.color: passInput.activeFocus ? Qt.rgba(1, 1, 1, 0.42) : Qt.rgba(1, 1, 1, 0.25)
+                layer.enabled: true
+                layer.effect: MultiEffect {
+                    shadowEnabled: true
+                    shadowBlur: 0.65
+                    shadowOpacity: 0.35
+                    shadowVerticalOffset: 4
                 }
             }
 
-            Rectangle {
-                width: 28
-                height: 28
-                radius: 14
-                anchors.right: parent.right
-                anchors.rightMargin: 6
+            // Hidden TextInput capturing keyboard input
+            TextInput {
+                id: passInput
+                anchors.fill: parent
+                opacity: 0
+                echoMode: TextInput.Password
+                focus: true
+                enabled: !root.busy
+                onAccepted: root.submit()
+                onTextChanged: pwBox.syncDots()
+            }
+
+            MouseArea {
+                id: pwMa
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.IBeamCursor
+                onPressed: passInput.forceActiveFocus()
+            }
+
+            // Placeholder
+            Text {
+                anchors.left: parent.left
+                anchors.leftMargin: 16 * root.u
                 anchors.verticalCenter: parent.verticalCenter
-                color: passInput.text.length > 0 ? root.accent : "#33ffffff"
-                Text {
-                    anchors.centerIn: parent
-                    text: "→"
-                    color: "#ffffff"
-                    font.pixelSize: 14
-                    font.bold: true
+                text: "Enter Password"
+                color: Qt.rgba(1, 1, 1, 0.62)
+                font.family: root.fam
+                font.pixelSize: 14 * root.u
+                opacity: passInput.text.length === 0 ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 140 } }
+            }
+
+            // Animated password dots matching DewLock
+            ListModel { id: dotModel }
+            function syncDots() {
+                var want = passInput.text.length, alive = 0, i;
+                for (i = 0; i < dotModel.count; i++) if (!dotModel.get(i).dying) alive++;
+                while (alive < want) { dotModel.append({ dying: false }); alive++; }
+                for (i = dotModel.count - 1; i >= 0 && alive > want; i--)
+                    if (!dotModel.get(i).dying) { dotModel.setProperty(i, "dying", true); alive--; }
+            }
+
+            Item {
+                anchors.left: parent.left
+                anchors.leftMargin: 16 * root.u
+                anchors.right: goBtn.left
+                anchors.rightMargin: 8 * root.u
+                anchors.verticalCenter: parent.verticalCenter
+                height: 12 * root.u
+                clip: true
+
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: Math.min(0, parent.width - width)
+                    Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+                    Repeater {
+                        model: dotModel
+                        delegate: Item {
+                            id: dotCell
+                            required property int index
+                            required property bool dying
+                            readonly property real step: 12 * root.u
+                            property real grow: 0
+                            width: step * grow
+                            height: 12 * root.u
+                            Component.onCompleted: grow = 1
+                            onDyingChanged: if (dying) { grow = 0; dotGone.start(); }
+                            Behavior on grow { NumberAnimation { duration: dotCell.dying ? 200 : 240; easing.type: Easing.OutCubic } }
+                            Rectangle {
+                                x: 2.5 * root.u
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 7 * root.u
+                                height: width
+                                radius: width / 2
+                                color: "white"
+                                opacity: dotCell.grow
+                                scale: 0.35 + 0.65 * dotCell.grow
+                            }
+                            Timer {
+                                id: dotGone
+                                interval: 230
+                                onTriggered: {
+                                    for (var i = dotModel.count - 1; i >= 0; i--)
+                                        if (dotModel.get(i).dying) { dotModel.remove(i); break; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Arrow / spinner on the right
+            Item {
+                id: goBtn
+                anchors.right: parent.right
+                anchors.rightMargin: 6 * root.u
+                anchors.verticalCenter: parent.verticalCenter
+                width: 24 * root.u
+                height: width
+                readonly property bool on: passInput.text.length > 0 || root.busy
+                opacity: on ? 1 : 0
+                scale: on ? 1 : 0.4
+                Behavior on opacity { NumberAnimation { duration: 200 } }
+                Behavior on scale { NumberAnimation { duration: 340; easing.type: Easing.OutQuint } }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: width / 2
+                    color: Qt.rgba(1, 1, 1, goMa.pressed ? 0.42 : 0.26)
+                    visible: !root.busy
+                }
+                Canvas {
+                    anchors.fill: parent
+                    visible: !root.busy
+                    onPaint: {
+                        var c = getContext("2d"); c.reset();
+                        var w = width;
+                        c.strokeStyle = "white"; c.lineWidth = Math.max(1.6, w * 0.085); c.lineCap = "round"; c.lineJoin = "round";
+                        c.beginPath(); c.moveTo(w * 0.28, w * 0.5); c.lineTo(w * 0.72, w * 0.5); c.stroke();
+                        c.beginPath(); c.moveTo(w * 0.53, w * 0.31); c.lineTo(w * 0.72, w * 0.5); c.lineTo(w * 0.53, w * 0.69); c.stroke();
+                    }
+                    onWidthChanged: requestPaint()
+                }
+                Canvas {
+                    anchors.fill: parent
+                    visible: root.busy
+                    onPaint: {
+                        var c = getContext("2d"); c.reset();
+                        var w = width;
+                        c.strokeStyle = "white"; c.lineWidth = Math.max(1.6, w * 0.09); c.lineCap = "round";
+                        c.beginPath(); c.arc(w / 2, w / 2, w * 0.36, 0, Math.PI * 1.4); c.stroke();
+                    }
+                    onWidthChanged: requestPaint()
+                    RotationAnimator on rotation { from: 0; to: 360; duration: 800; loops: Animation.Infinite; running: root.busy }
                 }
                 MouseArea {
+                    id: goMa
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.submit()
@@ -288,13 +471,14 @@ Rectangle {
             }
         }
 
+        // Hint / error line
         Text {
+            horizontalAlignment: Text.AlignHCenter
             anchors.horizontalCenter: parent.horizontalCenter
-            text: root.message
-            color: "#ff6b6b"
-            font.family: root.famBold
-            font.pixelSize: 13
-            visible: root.message !== ""
+            text: root.message !== "" ? root.message : "Enter your password to unlock"
+            color: root.message !== "" ? Qt.rgba(1, 0.78, 0.76, 0.95) : Qt.rgba(1, 1, 1, 0.55)
+            font.family: root.fam
+            font.pixelSize: 12 * root.u
         }
     }
 
@@ -302,8 +486,8 @@ Rectangle {
     Row {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 28
-        spacing: 22
+        anchors.bottomMargin: 24 * root.u
+        spacing: 22 * root.u
 
         Repeater {
             model: [
@@ -313,19 +497,19 @@ Rectangle {
             ]
             delegate: Rectangle {
                 required property var modelData
-                height: 30
-                width: btnTxt.implicitWidth + 24
-                radius: 15
-                color: btnMa.containsMouse ? "#55ffffff" : "#30141824"
+                height: 28 * root.u
+                width: btnTxt.implicitWidth + 24 * root.u
+                radius: height / 2
+                color: btnMa.containsMouse ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.12)
                 border.width: 1
-                border.color: "#44ffffff"
+                border.color: Qt.rgba(1, 1, 1, 0.22)
                 Text {
                     id: btnTxt
                     anchors.centerIn: parent
                     text: modelData.label
                     color: "#f2f5fa"
                     font.family: root.fam
-                    font.pixelSize: 12
+                    font.pixelSize: 12 * root.u
                 }
                 MouseArea {
                     id: btnMa
