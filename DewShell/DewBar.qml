@@ -2251,7 +2251,7 @@ Scope {
         if (kind === "brightness") osdQuietBrightUntil = Math.max(osdQuietBrightUntil, t);
         else osdQuietVolUntil = Math.max(osdQuietVolUntil, t);
     }
-    // ── UI sounds (synthesized macOS-style set in ~/.local/share/sounds/dew, see dew-make-sounds.py) ──
+    // ── UI sounds (synthesized macOS-style set in ~/.local/share/sounds/dew, see `dew make-sounds`) ──
     readonly property string soundDir: Quickshell.env("HOME") + "/.local/share/sounds/dew"
     property var soundLast: ({})
     function playSound(name, vol) {

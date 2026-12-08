@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestFormatVersion(t *testing.T) {
 	tests := []struct {
@@ -32,4 +36,67 @@ func TestFormatVersion(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMakeSounds(t *testing.T) {
+	dir := t.TempDir()
+	if code := cmdMakeSounds(dir); code != 0 {
+		t.Fatalf("cmdMakeSounds() = %d, want 0", code)
+	}
+	expected := []string{"alarm", "charge", "glass", "lock", "pop", "shutter", "timer", "tink", "trash", "unlock"}
+	for _, name := range expected {
+		fi, err := os.Stat(filepath.Join(dir, name+".wav"))
+		if err != nil {
+			t.Fatalf("missing %s.wav: %v", name, err)
+		}
+		if fi.Size() <= 44 {
+			t.Fatalf("%s.wav too small: %d", name, fi.Size())
+		}
+	}
+}
+
+func TestJSONMerge(t *testing.T) {
+	dir := t.TempDir()
+	fp := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(fp, []byte(`{"existing": true, "barStyle": "glass"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code := cmdJSONMerge(fp, `{"barStyle": "blur", "windowCapture": false}`); code != 0 {
+		t.Fatalf("cmdJSONMerge() = %d, want 0", code)
+	}
+	data, err := os.ReadFile(fp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(data)
+	for _, sub := range []string{`"existing": true`, `"barStyle": "blur"`, `"windowCapture": false`} {
+		if !contains(s, sub) {
+			t.Fatalf("merged JSON %q missing %q", s, sub)
+		}
+	}
+}
+
+func TestTrackIDAndCleanTitle(t *testing.T) {
+	if got := getTrackID("spotify:track:4uLU6hMCjMI75M1A2tKUQC"); got != "4uLU6hMCjMI75M1A2tKUQC" {
+		t.Fatalf("getTrackID colon = %q", got)
+	}
+	if got := getTrackID("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC?si=123"); got != "4uLU6hMCjMI75M1A2tKUQC" {
+		t.Fatalf("getTrackID url = %q", got)
+	}
+	if got := cleanTitle("Song Name (feat. Artist) [Remastered] - Live"); got != "Song Name" {
+		t.Fatalf("cleanTitle = %q", got)
+	}
+}
+
+func contains(s, sub string) bool {
+	return len(s) >= len(sub) && (s == sub || len(sub) == 0 || indexStr(s, sub) >= 0)
+}
+
+func indexStr(s, sub string) int {
+	for i := 0; i <= len(s)-len(sub); i++ {
+		if s[i:i+len(sub)] == sub {
+			return i
+		}
+	}
+	return -1
 }
