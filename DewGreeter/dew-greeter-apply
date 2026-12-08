@@ -17,7 +17,7 @@ die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 case "${1:-}" in
 install)
     stage="${2:-}"; [ -f "$stage/sys/shell.qml" ] || die "the staging folder is missing or incomplete: $stage"
-    command -v Hyprland >/dev/null 2>&1 || die "Hyprland is not installed"
+    (command -v niri >/dev/null 2>&1 || command -v lniri >/dev/null 2>&1) || die "Niri / lniri is not installed"
     command -v qs >/dev/null 2>&1 || die "quickshell (qs) is not installed"
     command -v jq >/dev/null 2>&1 || pacman -S --needed --noconfirm jq
     if ! command -v greetd >/dev/null 2>&1; then

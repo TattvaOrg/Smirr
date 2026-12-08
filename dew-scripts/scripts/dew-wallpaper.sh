@@ -9,4 +9,4 @@ pgrep -x awww-daemon >/dev/null || { setsid awww-daemon >/dev/null 2>&1 & }
 for i in $(seq 30); do awww query >/dev/null 2>&1 && break; sleep 0.2; done
 [ -f "$p" ] && awww img "$p" --transition-type none
 # animated wallpaper (video) set from DewShell Settings → Wallpaper: start it again on top of the still frame
-"$HOME/.config/hypr-dew/scripts/dew-setwall.sh" --restore >/dev/null 2>&1
+"$HOME/.config/dew/scripts/dew-setwall.sh" --restore >/dev/null 2>&1

@@ -12,7 +12,6 @@ import QtQuick.Controls
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
-import Quickshell.Hyprland
 import "I18n.js" as I18n
 import "Fonts.js" as Fonts
 
@@ -101,33 +100,7 @@ Scope {
         color: "transparent"
         flags: Qt.Window | Qt.FramelessWindowHint
 
-        onVisibleChanged: if (visible) { root.refresh(); floatTries = 0; floatTimer.restart(); }
-        property int floatTries: 0
-        // the size changed while the window is open (UI scale, or the content grew): send Hyprland the new size again
-        onWidthChanged: if (visible) { floatTries = 0; floatTimer.restart(); }
-        onHeightChanged: if (visible) { floatTries = 0; floatTimer.restart(); }
-        Timer {
-            id: floatTimer
-            interval: 60
-            repeat: true
-            onTriggered: {
-                if (root.hub && root.hub.comp && !root.hub.comp.isHyprland) { stop(); return; }
-                // the compositor maps the window a moment after it becomes visible: send the dispatches a few times
-                var sel = 'window = "title:^(' + win.title + ')$"';
-                Hyprland.dispatch('hl.dsp.window.float({ action = "enable", ' + sel + ' })');
-                Hyprland.dispatch('hl.dsp.window.fullscreen({ mode = "maximized", action = "unset", ' + sel + ' })');
-                // this window draws its own macOS-style edge: no Hyprland border, and Hyprland's corner rounding
-                // (also used for its shadow and blur) matches the window's own radius
-                Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "border_size", value = "0", ' + sel + ' })');
-                Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "rounding", value = "' + Math.round(frame.radius * win.uiS) + '", ' + sel + ' })');
-                if (win.floatTries >= 2) {
-                    // Hyprland keeps the size the window was first mapped with (and its blur / shadow region): force the scaled size
-                    Hyprland.dispatch('hl.dsp.window.resize({ x = ' + win.width + ', y = ' + win.height + ', "exact", ' + sel + ' })');
-                    Hyprland.dispatch('hl.dsp.window.center({ ' + sel + ' })');
-                }
-                if (++win.floatTries >= 12) stop();
-            }
-        }
+        onVisibleChanged: if (visible) root.refresh();
         Shortcut { sequences: ["Escape", "Ctrl+W"]; onActivated: win.visible = false }
 
         QtObject {

@@ -1,17 +1,15 @@
 // WindowDecor — a macOS window frame on every window: titlebar with the three traffic lights, centred title,
 // hairline outline and rounded corners.
 //
-// Hyprland draws no titlebars, so DewShell draws them. One transparent layer surface per monitor holds a titlebar for each
+// Niri / lniri draws no titlebars, so DewShell draws them. One transparent layer surface per monitor holds a titlebar for each
 // window on it. Only the titlebars take clicks (the surface's input mask is the union of their rectangles); everything else
 // goes straight to the window underneath.
 //
-//   * The bar sits in the gap ABOVE the window, like hyprbars does. That needs a top gap of at least 28 px (see dew.lua).
-//     Where there is no room (a window right under the menu bar) the bar is laid over the first 28 px of the window instead.
+//   * The bar sits in the gap ABOVE the window, or over the first 28 px when there is no room above.
 //   * Lights: red closes, amber minimises, green goes full screen (Alt-click maximises). Hovering the group shows the glyphs;
 //     lights of a window that is not focused are grey until you hover them.
 //   * Drag the titlebar to move the window (a tiled window becomes floating first), double-click it to maximise / restore.
-//   * Border and corners: Hyprland's own border is switched off per window and its corners are rounded to `radius`, then the
-//     outline is drawn here so titlebar and window read as one rounded shape. The little wedges that rounding leaves at the
+//   * Border and corners: DewShell draws the outline so titlebar and window read as one rounded shape. The little wedges that rounding leaves at the
 //     window's top corners are filled with the titlebar colour.
 //   * DewShell's own windows (Settings, About ...) draw their own lights and are skipped, as are fullscreen windows,
 //     windows hidden behind another floating window, and anything smaller than 220 x 120.
@@ -22,7 +20,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import "Fonts.js" as Fonts
 
 Scope {
@@ -146,13 +143,6 @@ Scope {
                               bh: barH, atX: a.x, atY: a.inset ? a.y : a.y + barH, monX: a.m.x, monY: a.m.y, winW: a.c.size[0] };
                 if (!order[a.m.name]) order[a.m.name] = [];
                 order[a.m.name].push(addr);
-                if (!applied[addr] && (!hub || !hub.comp || hub.comp.isHyprland)) {
-                    applied[addr] = true;
-                    Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "border_size", value = "0", ' + sel(addr) + ' })');
-                    Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "rounding", value = "' + radius + '", ' + sel(addr) + ' })');
-                    // Hyprland reports where a window is GOING, then slides it there; a separate bar cannot follow a slide. No animation = no lag.
-                    Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "no_anim", value = "1", ' + sel(addr) + ' })');
-                }
             }
             for (var k in order) { order[k].sort(); key.push(k + ":" + order[k].join(",")); }
         }
@@ -161,48 +151,34 @@ Scope {
         if (ks !== orderKey) { orderKey = ks; barOrder = order; }
     }
 
-    // give the windows back their own border / corners (decoration switched off, or the radius changed)
     function restoreProps() {
-        if (hub && hub.comp && !hub.comp.isHyprland) { applied = ({}); return; }
-        for (var addr in applied) {
-            Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "border_size", value = "unset", ' + sel(addr) + ' })');
-            Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "rounding", value = "unset", ' + sel(addr) + ' })');
-            Hyprland.dispatch('hl.dsp.window.set_prop({ prop = "no_anim", value = "0", ' + sel(addr) + ' })');
-        }
         applied = ({});
     }
 
     // ── window actions ──
     function focusWin(addr) {
         if (hub && hub.comp) hub.comp.focusWindow(addr);
-        else Hyprland.dispatch('hl.dsp.focus({ ' + sel(addr) + ' })');
     }
     function closeWin(addr) {
         var go = function () {
             if (hub && hub.comp) hub.comp.closeWindow(addr);
-            else Hyprland.dispatch('hl.dsp.window.close({ ' + sel(addr) + ' })');
         };
         if (hub && hub.closeQuietly) hub.closeQuietly(go); else go();     // live captures pause for a moment first (no frame in flight when the window goes)
     }
     function minimizeWin(addr) {
         if (hub && hub.comp) hub.comp.minimizeWindow(addr);
-        else Hyprland.dispatch('hl.dsp.window.move({ workspace = "special:minimized", follow = false, ' + sel(addr) + ' })');
     }
     function zoomWin(addr, alt) {
         if (hub && hub.comp) hub.comp.zoomWindow(addr, !!alt);
-        else if (alt) Hyprland.dispatch('hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle", ' + sel(addr) + ' })');
-        else Hyprland.dispatch('hl.dsp.window.fullscreen_state({ internal = 2, client = 0, ' + sel(addr) + ' })');
     }
     function maximizeToggle(addr) {
         if (hub && hub.comp) hub.comp.zoomWindow(addr, true);
-        else Hyprland.dispatch('hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle", ' + sel(addr) + ' })');
     }
     function floatWin(addr) {
-        if (hub && hub.comp && hub.comp.isNiri) Quickshell.execDetached(["sh", "-c", "niri msg action focus-window --id \"$1\" && niri msg action move-window-to-floating", "sh", String(addr)]);
-        else Hyprland.dispatch('hl.dsp.window.float({ action = "enable", ' + sel(addr) + ' })');
+        Quickshell.execDetached(["sh", "-c", "niri msg action focus-window --id \"$1\" && niri msg action move-window-to-floating", "sh", String(addr)]);
     }
     function moveWin(addr, x, y) {
-        if (hub && hub.comp && hub.comp.isHyprland) Hyprland.dispatch('hl.dsp.window.move({ x = ' + Math.round(x) + ', y = ' + Math.round(y) + ', "exact", ' + sel(addr) + ' })');
+        // Niri / lniri does not expose arbitrary exact-pixel window move via IPC
     }
 
     // one layer surface per monitor

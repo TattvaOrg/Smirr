@@ -51,7 +51,7 @@ glass_for() {
 
 # width of the widest monitor (logical px), at least 1280
 target_width() {
-    w=$(hyprctl -j monitors 2>/dev/null | jq '[.[] | (.width / .scale)] | max | floor' 2>/dev/null)
+    w=$(niri msg -j outputs 2>/dev/null | jq '[.[] | (.logical.width // 1920)] | max | floor' 2>/dev/null)
     case "$w" in ''|null|*[!0-9]*) w=1920 ;; esac
     [ "$w" -lt 1280 ] && w=1280
     printf '%s' "$w"
@@ -100,7 +100,7 @@ start_video() {
     printf '%s\n' "$play" > "$HOME/.config/dew/wallpaper-video-play"     # the optimized copy (DewLock plays this one)
     # one supervised mpvpaper per monitor, each with an IPC socket: DewShell pauses a monitor's video while windows
     # cover it (or the screen is locked) and resumes it when the desktop shows again — no decoding nobody can see
-    outs=$(hyprctl -j monitors 2>/dev/null | jq -r '.[].name' 2>/dev/null); [ -n "$outs" ] || outs=ALL
+    outs=$(niri msg -j outputs 2>/dev/null | jq -r 'keys[]' 2>/dev/null); [ -n "$outs" ] || outs=ALL
     run="${XDG_RUNTIME_DIR:-/tmp}"
     setsid sh -c '
         echo $$ > "$5"

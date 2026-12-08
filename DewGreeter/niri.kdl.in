@@ -1,0 +1,15 @@
+// Minimal Niri / lniri config used only to host the DewGreeter login screen.
+hotkey-overlay {
+    skip-at-startup
+}
+
+input {
+    keyboard {
+        xkb {
+            layout "@KB_LAYOUT@"
+            variant "@KB_VARIANT@"
+        }
+    }
+}
+
+spawn-at-startup "@SYS@/run-greeter.sh"

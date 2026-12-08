@@ -13,13 +13,12 @@
 //
 // What is shared now (this is where the memory saving comes from):
 //   * one Quickshell / Qt process instead of two,
-//   * one `hyprctl` window-geometry poller for both Liquid Glass backdrops (it only runs while one of them needs it),
+//   * one Niri / lniri compositor-state tracker for both Liquid Glass backdrops,
 //   * one wallpaper lookup, and the wallpaper image is decoded once (Qt shares identical images inside a process).
 
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import Quickshell.Hyprland
 import "CaptureGate.js" as CaptureGate
 
 ShellRoot {
@@ -161,67 +160,18 @@ ShellRoot {
         // forget admission records of windows that no longer exist (the table grew by one entry per window ever opened)
         function tlPrune() {
             var live = {}, k, i;
-            if (compositor.isNiri) {
-                var cl = compositor.glassClients || [];
-                for (i = 0; i < cl.length; i++) live[String(cl[i].address)] = true;
-            } else {
-                var ts = Hyprland.toplevels.values;
-                for (i = 0; i < ts.length; i++) live[ts[i].address] = true;
-            }
+            var cl = compositor.glassClients || [];
+            for (i = 0; i < cl.length; i++) live[String(cl[i].address)] = true;
             for (k in tlState.ready) if (!live[k]) delete tlState.ready[k];
         }
 
         Timer { id: wpKick; interval: 250; onTriggered: sharedHub.refreshWallpaper() }
         function refreshWallpaper() { if (!wpProc.running) wpProc.running = true; }
 
-        // window + monitor geometry for the Liquid Glass backdrops
-        Process {
-            id: geoProc
-            command: ["sh", "-c", "printf '{\"m\":'; hyprctl -j monitors; printf ',\"c\":'; hyprctl -j clients; printf '}'"]
-            stdout: StdioCollector {
-                onStreamFinished: {
-                    if (text === sharedHub.geoLast) return;          // nothing moved: no JSON parse, no re-sync of every backdrop
-                    sharedHub.geoLast = text;
-                    sharedHub.geoHot = true; geoCool.restart();      // something changed: keep polling fast for a moment
-                    try { var o = JSON.parse(text); sharedHub.monData = o.m; sharedHub.glassClients = o.c; } catch (err) { }
-                }
-            }
-        }
-        // Fast (90 ms, exactly as before) while windows are opening / moving / being dragged, relaxed (250 ms) once
-        // nothing has changed for 1.5 s. Every poll spawns three processes, so an idle desktop now costs ~1/4 of before.
         property bool geoHot: true
         property string lastActive: ""
         property string geoLast: ""
         Timer { id: geoCool; interval: 1500; onTriggered: sharedHub.geoHot = false }
-        Connections {
-            target: Hyprland
-            function onRawEvent(event) {
-                if (event.name === "openwindow" || event.name === "closewindow") { sharedHub.churn = true; churnRelease.restart(); }
-                if (event.name === "closewindow") {
-                    var cw = {}, a = String(event.data).replace(/^0x/, "");
-                    for (var k in sharedHub.closingWins) cw[k] = true;
-                    cw[a] = true;
-                    sharedHub.closingWins = cw;
-                    closingForget.restart();
-                }
-                // titles changing (terminals, browsers, players do it all the time) move nothing on screen
-                var en = event.name;
-                if (en === "windowtitle" || en === "windowtitlev2" || en === "activewindow") return;
-                // our own window previews / screen captures announce themselves as "screencast": not a change
-                if (en === "screencast" || en === "screencastv2") return;
-                // workspace switch, window moved to another workspace / monitor, fullscreen, float toggle, special workspace:
-                // refresh monitors + windows NOW so the glass (and smart hide) follow within a frame, not on the next poll
-                if (en === "workspace" || en === "workspacev2" || en === "focusedmon" || en === "focusedmonv2" || en === "activespecial" || en === "activespecialv2"
-                    || en === "moveworkspace" || en === "moveworkspacev2" || en === "movewindow" || en === "movewindowv2" || en === "fullscreen"
-                    || en === "changefloatingmode" || en === "openwindow" || en === "closewindow") {
-                    try { Hyprland.refreshMonitors(); Hyprland.refreshToplevels(); } catch (err) { }
-                    if (en.indexOf("workspace") >= 0 || en.indexOf("focusedmon") === 0) wpKick.restart();   // per-workspace wallpapers
-                }
-                // focus only matters when it moves to ANOTHER window (titles changing re-send the same one)
-                if (en === "activewindowv2") { if (event.data === sharedHub.lastActive) return; sharedHub.lastActive = event.data; }
-                sharedHub.geoHot = true; geoCool.restart(); tlDebounce.restart();
-            }
-        }
 
         // ── window capture gate (shared by the Menu Bar and the Dock glass) ──
         // A window is only handed to a ScreencopyView 0.2 s after it appeared (shorter than the open animation, so nobody sees it),
@@ -242,17 +192,9 @@ ShellRoot {
         // workspace whose windows are already open captures them AT ONCE instead of after the 0.2 s "young window" delay.
         function tlSeed() {
             var st = tlState, now = Date.now(), i, a;
-            if (compositor.isNiri) {
-                var cl = compositor.glassClients || [];
-                for (i = 0; i < cl.length; i++) {
-                    a = String(cl[i].address);
-                    if (st.ready[a] === undefined) { st.ready[a] = Math.max(now + 100, st.last + 70); st.last = st.ready[a]; }
-                }
-                return;
-            }
-            var ts = Hyprland.toplevels.values;
-            for (i = 0; i < ts.length; i++) {
-                a = ts[i].address;
+            var cl = compositor.glassClients || [];
+            for (i = 0; i < cl.length; i++) {
+                a = String(cl[i].address);
                 if (st.ready[a] === undefined) { st.ready[a] = Math.max(now + 100, st.last + 70); st.last = st.ready[a]; }
             }
         }
@@ -271,85 +213,12 @@ ShellRoot {
             }
             return tl;
         }
-        // Fallback path (hyprctl, three processes per poll). Only used on Hyprland while the fast path below is not available.
-        Timer {
-            interval: sharedHub.geoHot ? 90 : 250
-            repeat: true
-            running: compositor.isHyprland && (sharedHub.barWantsGeo || sharedHub.dockWantsGeo) && !sharedHub.ipcOk
-            triggeredOnStart: true
-            onTriggered: if (!geoProc.running) geoProc.running = true
-        }
-
-        // Fast path: ask Hyprland over Quickshell's own IPC socket (no process spawns), so the glass follows windows every
-        // ~16 ms while they open / move / resize and the backdrop is real-time. Falls back to the hyprctl poller above
-        // when this Quickshell build can't provide the data.
-        property bool ipcOk: false
-        property bool ipcBroken: false
-        property int monTick: 0
-        function ipcPoll() {
-            if (!compositor.isHyprland) return;
-            var ts, ms, i, o, m, cl = [], mo = [];
-            try {
-                ts = Hyprland.toplevels.values;
-                ms = Hyprland.monitors.values;
-                for (i = 0; i < ts.length; i++) { o = ts[i].lastIpcObject; if (o && o.address !== undefined) cl.push(o); }
-                for (i = 0; i < ms.length; i++) { m = ms[i].lastIpcObject; if (m && m.name !== undefined) mo.push(m); }
-                Hyprland.refreshToplevels();      // the answer lands in lastIpcObject and is read on the next tick
-                // monitors only change on workspace / monitor events (those refresh them right away, see onRawEvent): every 6th tick is plenty
-                if ((++monTick % 6) === 0) Hyprland.refreshMonitors();
-            } catch (err) { ipcBroken = true; ipcOk = false; return; }
-            if (mo.length === 0 || (ts.length > 0 && cl.length === 0)) { ipcOk = false; return; }
-            ipcOk = true;
-            tlSeed();
-            // fingerprint the GEOMETRY only: a window retitling itself (a terminal, a browser tab, a player) is no
-            // reason to wake the 60 Hz path — that kept it hot (and the main thread busy) the whole time.
-            // A plain string (no JSON.stringify of nested arrays): this runs up to 60 times a second.
-            var key = "", j, c, at, sz;
-            for (j = 0; j < mo.length; j++) {
-                m = mo[j];
-                key += m.name + "," + m.x + "," + m.y + "," + m.width + "," + m.height + "," + m.scale + ","
-                     + (m.activeWorkspace ? m.activeWorkspace.id : 0) + "," + (m.specialWorkspace ? m.specialWorkspace.id : 0) + ";";
-            }
-            key += "|";
-            for (j = 0; j < cl.length; j++) {
-                c = cl[j]; at = c.at; sz = c.size;
-                key += c.address + "," + (at ? at[0] + "," + at[1] : "") + "," + (sz ? sz[0] + "," + sz[1] : "") + ","
-                     + (c.workspace ? c.workspace.id : 0) + "," + c.monitor + "," + (c.floating ? 1 : 0) + "," + c.fullscreen + ","
-                     + (c.mapped ? 1 : 0) + (c.hidden ? 1 : 0) + ";";
-            }
-            if (key === geoLast) return;
-            geoLast = key;
-            geoHot = true; geoCool.restart();
-            monData = mo;
-            glassClients = cl;
-        }
-        // Re-read monitors + windows right now (the bar changed size, so every tiled window just moved) and keep re-reading for a moment
-        // while Hyprland settles, even when nothing is polling at the time. Forgets the last fingerprint so the result is always applied.
         function kickGeo() {
             geoLast = ""; geoHot = true; geoCool.restart(); tlDebounce.restart();
-            if (compositor.isNiri) { compositor.refreshOutputs(); return; }
-            kickPass = 0; kickT.restart();
-        }
-        property int kickPass: 0
-        Timer {
-            id: kickT; interval: 120; repeat: true
-            onTriggered: {
-                sharedHub.kickPass++;
-                if (sharedHub.ipcOk && !sharedHub.ipcBroken) sharedHub.ipcPoll();
-                else { try { Hyprland.refreshMonitors(); Hyprland.refreshToplevels(); } catch (err) { } if (!geoProc.running) geoProc.running = true; }
-                if (sharedHub.kickPass >= 6) kickT.stop();
-            }
-        }
-        Timer {
-            // fast (60 Hz) for 1.5 s after any window event, otherwise a relaxed 2.5 Hz check (idle CPU)
-            interval: sharedHub.geoHot ? 16 : 400
-            repeat: true
-            running: compositor.isHyprland && (sharedHub.barWantsGeo || sharedHub.dockWantsGeo) && !sharedHub.ipcBroken
-            triggeredOnStart: true
-            onTriggered: sharedHub.ipcPoll()
+            compositor.refreshOutputs();
         }
 
-        // wallpaper the glass refracts (Noctalia settings.toml -> awww/swww/hyprpaper)
+        // wallpaper the glass refracts (Noctalia settings.toml -> awww/swww)
         Process {
             id: wpProc
             command: ["sh", "-c",
@@ -369,10 +238,6 @@ ShellRoot {
                 + "if [ -z \"$(printf %s \"$out\" | tr -d ' \\t\\n')\" ]; then\n"
                 + "  p=$(swww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1)\n"
                 + "  [ -z \"$p\" ] && p=$(awww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1)\n"
-                + "  [ -z \"$p\" ] && p=$(hyprctl hyprpaper listactive 2>/dev/null | head -n1 | sed 's/.*= //')\n"
-                + "  if [ -z \"$p\" ]; then f=\"$HOME/.config/hypr/hyprpaper.conf\"\n"
-                + "    [ -f \"$f\" ] && p=$(grep -E '^[[:space:]]*(path|wallpaper)[[:space:]]*=' \"$f\" | head -n1 | sed -E 's/^[^=]*=[[:space:]]*//; s/^[^,\\/]*,//')\n"
-                + "  fi\n"
                 + "  p=$(printf %s \"$p\" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')\n"
                 + "  [ -n \"$p\" ] && out=\"wallpaper.default$(printf '\\t')$p\"\n"
                 + "fi\n"

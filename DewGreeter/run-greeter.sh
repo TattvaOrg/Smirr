@@ -1,5 +1,5 @@
 #!/bin/sh
-# Started by the greeter's Hyprland: runs the login screen, then ends that Hyprland.
+# Started by the greeter's Niri / lniri: runs the login screen, then exits that compositor.
 SYS="$(cd "$(dirname "$0")" && pwd)"
 STATE="${DEWGREETER_STATE:-/var/lib/dew-greeter}"
 LOG="$STATE/state/greeter.log"
@@ -9,4 +9,4 @@ export DEWGREETER_STATE="$STATE"
 [ -r "$STATE/env" ] && . "$STATE/env"
 [ "$(wc -c < "$LOG" 2>/dev/null | tr -d ' ')" -gt 524288 ] 2>/dev/null && mv -f "$LOG" "$LOG.old" 2>/dev/null
 qs -p "$SYS" >>"$LOG" 2>&1
-hyprctl dispatch exit >/dev/null 2>&1 || hyprctl dispatch 'hl.dsp.exit()' >/dev/null 2>&1
+niri msg action quit --skip-confirmation >/dev/null 2>&1 || true

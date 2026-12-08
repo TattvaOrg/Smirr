@@ -1,6 +1,6 @@
-// Compositor.qml — unified compositor abstraction for Hyprland and Niri.
+// Compositor.qml — Niri / lniri compositor abstraction.
 //
-// Detects the running Wayland compositor ($NIRI_SOCKET vs $HYPRLAND_INSTANCE_SIGNATURE) and exposes:
+// Communicates with Niri / lniri ($NIRI_SOCKET) and exposes:
 //   * normalized monitor geometry (monData) and window geometry (glassClients),
 //   * workspace list & focused monitor/workspace tracking,
 //   * keyboard layout list & switching,
@@ -10,18 +10,15 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
-import Quickshell.Hyprland
 
 Item {
     id: root
     visible: false
 
     readonly property string niriSocket: Quickshell.env("NIRI_SOCKET") || ""
-    readonly property string hyprSig: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || ""
     readonly property string xdgDesktop: (Quickshell.env("XDG_CURRENT_DESKTOP") || "").toLowerCase()
-    readonly property bool isNiri: niriSocket !== "" || xdgDesktop === "niri"
-    readonly property bool isHyprland: !isNiri && hyprSig !== ""
-    readonly property string name: isNiri ? "Niri" : (isHyprland ? "Hyprland" : "Wayland")
+    readonly property bool isNiri: true
+    readonly property string name: xdgDesktop === "lniri" ? "lniri" : "Niri"
 
     // Normalized state consumed by DewShell components
     property var monData: []
@@ -341,14 +338,7 @@ Item {
     // ═════════════ TOPLEVEL MATCHING ═════════════
     function toplevelFor(addr) {
         var a = String(addr).replace(/^0x/, "");
-        if (isHyprland) {
-            var hts = Hyprland.toplevels.values;
-            for (var i = 0; i < hts.length; i++) {
-                if (hts[i].address === a) return hts[i].wayland;
-            }
-            return null;
-        }
-        // Niri / generic Wayland: match against ToplevelManager.toplevels
+        // Niri / lniri: match against ToplevelManager.toplevels
         var win = null;
         for (var j = 0; j < glassClients.length; j++) {
             if (String(glassClients[j].address) === a) { win = glassClients[j]; break; }
@@ -376,7 +366,6 @@ Item {
 
     function monitorForScreen(screen) {
         if (!screen) return null;
-        if (isHyprland) return Hyprland.monitorFor(screen);
         for (var i = 0; i < monData.length; i++) {
             if (monData[i].name === screen.name) return monData[i];
         }
@@ -385,120 +374,65 @@ Item {
 
     // ═════════════ UNIFIED COMPOSITOR ACTIONS ═════════════
     function focusWindow(addr) {
-        var a = String(addr);
-        if (isNiri) {
-            Quickshell.execDetached(["niri", "msg", "action", "focus-window", "--id", a]);
-        } else if (isHyprland) {
-            var ha = a.indexOf("0x") === 0 ? a : ("0x" + a);
-            Hyprland.dispatch('hl.dsp.focus({ window = "address:' + ha + '" })');
-        } else {
-            var tl = toplevelFor(a);
-            if (tl) tl.activate();
-        }
+        Quickshell.execDetached(["niri", "msg", "action", "focus-window", "--id", String(addr)]);
     }
 
     function closeWindow(addr) {
-        var a = String(addr);
-        if (isNiri) {
-            Quickshell.execDetached(["niri", "msg", "action", "close-window", "--id", a]);
-        } else if (isHyprland) {
-            var ha = a.indexOf("0x") === 0 ? a : ("0x" + a);
-            Hyprland.dispatch('hl.dsp.window.close({ window = "address:' + ha + '" })');
-        } else {
-            var tl = toplevelFor(a);
-            if (tl) tl.close();
-        }
+        Quickshell.execDetached(["niri", "msg", "action", "close-window", "--id", String(addr)]);
     }
 
     function minimizeWindow(addr) {
         var a = String(addr);
-        if (isNiri) {
-            // Niri has no special workspace; move to a "minimized" workspace without following
-            Quickshell.execDetached(["sh", "-c",
-                "niri msg action focus-window --id \"$1\" && niri msg action move-window-to-workspace --focus false minimized",
-                "sh", a]);
-        } else if (isHyprland) {
-            var ha = a.indexOf("0x") === 0 ? a : ("0x" + a);
-            Hyprland.dispatch('hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:' + ha + '" })');
-        }
+        // Niri has no special workspace; move to a "minimized" workspace without following
+        Quickshell.execDetached(["sh", "-c",
+            "niri msg action focus-window --id \"$1\" && niri msg action move-window-to-workspace --focus false minimized",
+            "sh", a]);
     }
 
     function zoomWindow(addr, maximizeOnly) {
         var a = String(addr);
-        if (isNiri) {
-            var act = maximizeOnly ? "maximize-window-to-edges" : "fullscreen-window";
-            Quickshell.execDetached(["sh", "-c",
-                "niri msg action focus-window --id \"$1\" && niri msg action " + act,
-                "sh", a]);
-        } else if (isHyprland) {
-            var ha = a.indexOf("0x") === 0 ? a : ("0x" + a);
-            if (maximizeOnly) Hyprland.dispatch('hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle", window = "address:' + ha + '" })');
-            else Hyprland.dispatch('hl.dsp.window.fullscreen_state({ internal = 2, client = 0, window = "address:' + ha + '" })');
-        }
+        var act = maximizeOnly ? "maximize-window-to-edges" : "fullscreen-window";
+        Quickshell.execDetached(["sh", "-c",
+            "niri msg action focus-window --id \"$1\" && niri msg action " + act,
+            "sh", a]);
     }
 
     function switchWorkspace(idOrIdx) {
-        if (isNiri) {
-            Quickshell.execDetached(["niri", "msg", "action", "focus-workspace", String(idOrIdx)]);
-        } else if (isHyprland) {
-            Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.focus({ workspace = \"" + idOrIdx + "\" })"]);
-        }
+        Quickshell.execDetached(["niri", "msg", "action", "focus-workspace", String(idOrIdx)]);
     }
 
     function switchKeyboardLayout(idx) {
-        if (isNiri) {
-            Quickshell.execDetached(["niri", "msg", "action", "switch-layout", String(idx)]);
-        } else if (isHyprland) {
-            Quickshell.execDetached(["hyprctl", "switchxkblayout", "all", String(idx)]);
-        }
+        Quickshell.execDetached(["niri", "msg", "action", "switch-layout", String(idx)]);
     }
 
     function reloadConfig() {
-        if (isNiri) Quickshell.execDetached(["niri", "msg", "action", "load-config-file"]);
-        else if (isHyprland) Quickshell.execDetached(["hyprctl", "reload"]);
+        Quickshell.execDetached(["niri", "msg", "action", "load-config-file"]);
     }
 
     function showKeybinds() {
-        if (isNiri) Quickshell.execDetached(["niri", "msg", "action", "show-hotkey-overlay"]);
-        else Quickshell.execDetached(["xdg-open", "https://github.com/TattvaOrg/dew#hyprland-configuration-lua"]);
+        Quickshell.execDetached(["niri", "msg", "action", "show-hotkey-overlay"]);
     }
 
     function logout() {
-        if (isNiri) {
-            Quickshell.execDetached(["sh", "-c",
-                "if command -v uwsm >/dev/null 2>&1 && uwsm check is-active >/dev/null 2>&1; then uwsm stop; " +
-                "else niri msg action quit --skip-confirmation; fi"]);
-        } else {
-            Quickshell.execDetached(["sh", "-c",
-                "if command -v uwsm >/dev/null 2>&1 && uwsm check is-active >/dev/null 2>&1; then uwsm stop; " +
-                "else hyprctl dispatch \"hl.dsp.exit()\" || hyprctl dispatch exit; fi"]);
-        }
+        Quickshell.execDetached(["sh", "-c",
+            "if command -v uwsm >/dev/null 2>&1 && uwsm check is-active >/dev/null 2>&1; then uwsm stop; " +
+            "else niri msg action quit --skip-confirmation; fi"]);
     }
 
     function pickColor() {
-        if (isNiri) {
-            Quickshell.execDetached(["sh", "-c",
-                "if command -v hyprpicker >/dev/null 2>&1; then c=$(hyprpicker -a); " +
-                "else j=$(niri msg -j pick-color 2>/dev/null); c=$(printf '%s' \"$j\" | jq -r 'if .rgb then \"#\" + ([.rgb[] | (. * 255 | round)] | map(if . < 16 then \"0\" else \"\" end + (. | tostring)) | join(\"\")) else \"\" end' 2>/dev/null); " +
-                "if [ -z \"$c\" ] && [ -n \"$j\" ]; then c=$(python3 -c 'import sys,json; d=json.load(sys.stdin); r,g,b=[max(0,min(255,round(x*255))) for x in d.get(\"rgb\",[])]; print(f\"#{r:02x}{g:02x}{b:02x}\")' <<<\"$j\" 2>/dev/null); fi; " +
-                "[ -n \"$c\" ] && printf '%s' \"$c\" | wl-copy; fi; " +
-                "[ -n \"$c\" ] && notify-send -a dewbar 'Color copied' \"$c\""]);
-        } else {
-            Quickshell.execDetached(["sh", "-c", "c=$(hyprpicker -a) && [ -n \"$c\" ] && notify-send -a dewbar 'Color copied' \"$c\""]);
-        }
+        Quickshell.execDetached(["sh", "-c",
+            "j=$(niri msg -j pick-color 2>/dev/null); " +
+            "c=$(printf '%s' \"$j\" | jq -r 'if .rgb then \"#\" + ([.rgb[] | (. * 255 | round)] | map(if . < 16 then \"0\" else \"\" end + (. | tostring)) | join(\"\")) else \"\" end' 2>/dev/null); " +
+            "if [ -z \"$c\" ] && [ -n \"$j\" ]; then c=$(python3 -c 'import sys,json; d=json.load(sys.stdin); r,g,b=[max(0,min(255,round(x*255))) for x in d.get(\"rgb\",[])]; print(f\"#{r:02x}{g:02x}{b:02x}\")' <<<\"$j\" 2>/dev/null); fi; " +
+            "[ -n \"$c\" ] && printf '%s' \"$c\" | wl-copy && notify-send -a dewbar 'Color copied' \"$c\""]);
     }
 
     function setMonitorMode(out, mode, pos, scale) {
-        if (isNiri) {
-            // niri msg output <out> mode <WxH@R> / scale <scale>
-            if (mode && mode !== "preferred") {
-                Quickshell.execDetached(["niri", "msg", "output", out, "mode", String(mode).replace(/Hz$/i, "")]);
-            }
-            if (scale !== undefined) {
-                Quickshell.execDetached(["niri", "msg", "output", out, "scale", String(scale)]);
-            }
-        } else if (isHyprland) {
-            Quickshell.execDetached(["hyprctl", "eval", "hl.monitor({ output = \"" + out + "\", mode = \"" + mode + "\", position = \"" + pos + "\", scale = " + scale + " })"]);
+        if (mode && mode !== "preferred") {
+            Quickshell.execDetached(["niri", "msg", "output", out, "mode", String(mode).replace(/Hz$/i, "")]);
+        }
+        if (scale !== undefined) {
+            Quickshell.execDetached(["niri", "msg", "output", out, "scale", String(scale)]);
         }
     }
 }

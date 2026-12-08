@@ -9,19 +9,15 @@ spawn-at-startup "sh" "-c" "~/.local/bin/dew-start"
 window-rule {
     match app-id=r#"^org\.quickshell$"# title=r#"^(dew Settings)$"#
     open-floating true
-    window-floating {
-        width 860
-        height 680
-    }
+    default-column-width { fixed 860; }
+    default-window-height { fixed 680; }
 }
 
 window-rule {
     match app-id=r#"^org\.quickshell$"# title=r#"^(Clock)$"#
     open-floating true
-    window-floating {
-        width 900
-        height 600
-    }
+    default-column-width { fixed 900; }
+    default-window-height { fixed 600; }
 }
 
 binds {

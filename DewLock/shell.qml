@@ -1,17 +1,15 @@
-// DewLock: a macOS 26/27-style lock screen for Quickshell, matching DewShell's Liquid Glass.
+// DewLock: a macOS 26/27-style lock screen for Quickshell on Niri / lniri, matching DewShell's Liquid Glass.
 //
-//   qs -c DewLock                         lock now (one-shot; started by hypridle via dewlock.sh)
+//   qs -c DewLock                         lock now (one-shot)
 //   DEWLOCK_DAEMON=1 qs -c DewLock        start unlocked for an IPC-triggered lock
 //   DEWLOCK_PREVIEW=1 qs -c DewLock       draw it as an overlay window instead of a real lock (for tweaking)
 //
-// Runs as its own process on purpose: a DewShell crash can never take the lock with it, and dewlock.sh
-// relaunches this one if it dies (Hyprland's misc:allow_session_lock_restore lets the new instance take over).
-// Password check: PAM, /etc/pam.d/hyprlock (same stack hyprlock uses).
+// Runs as its own process on purpose: a DewShell crash can never take the lock with it.
+// Password check: PAM (/etc/pam.d/login by default, or $DEWLOCK_PAM).
 import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import Quickshell.Services.Pam
 
 ShellRoot {
@@ -39,7 +37,6 @@ ShellRoot {
     }
 
     // the monitor that was focused when the lock started gets the full layout
-    readonly property bool isNiri: (Quickshell.env("NIRI_SOCKET") || "") !== ""
     property string primary: ""
     Process {
         id: niriPrimaryProc
@@ -53,16 +50,14 @@ ShellRoot {
     }
     function pickPrimary() {
         if (primary !== "") return;
-        if (isNiri) { if (!niriPrimaryProc.running) niriPrimaryProc.running = true; }
-        else if (Hyprland.focusedMonitor) primary = Hyprland.focusedMonitor.name;
+        if (!niriPrimaryProc.running) niriPrimaryProc.running = true;
     }
     Component.onCompleted: pickPrimary()
-    // Hyprland's state arrives a moment after startup; only fall back to the first screen if it never does
+    // Fall back to the first screen if niri msg doesn't reply in time
     Timer {
         interval: 400; running: true
         onTriggered: if (root.primary === "" && Quickshell.screens.length > 0) root.primary = Quickshell.screens[0].name
     }
-    Connections { target: Hyprland; function onFocusedMonitorChanged() { root.pickPrimary(); } }
 
     QtObject {
         id: lockState
@@ -127,11 +122,7 @@ ShellRoot {
     // Caps Lock indicator
     Process {
         id: capsProc
-        // Hyprland's own state, not the LEDs (a virtual keyboard such as GPU Screen Recorder's can leave the LEDs lit).
-        // On Niri, fall back to sysfs capslock LED brightness.
-        command: root.isNiri
-            ? ["sh", "-c", "grep -q '^1$' /sys/class/leds/*capslock*/brightness 2>/dev/null && echo true || echo false"]
-            : ["sh", "-c", "hyprctl devices -j 2>/dev/null | jq -r '[.keyboards[] | select(.main) | .capsLock] | any'"]
+        command: ["sh", "-c", "grep -q '^1$' /sys/class/leds/*capslock*/brightness 2>/dev/null && echo true || echo false"]
         stdout: StdioCollector {
             onStreamFinished: lockState.capsLock = text.trim() === "true"
         }
@@ -162,7 +153,7 @@ ShellRoot {
     PamContext {
         id: pam
         configDirectory: "/etc/pam.d"
-        config: "hyprlock"
+        config: Quickshell.env("DEWLOCK_PAM") || "login"
         onPamMessage: {
             if (this.responseRequired) this.respond(lockState.pass);
         }
@@ -246,7 +237,7 @@ ShellRoot {
 
         WlSessionLockSurface {
             id: surf
-            // transparent + Hyprland's session_lock_xray: the lock fades in over the desktop and fades out to it
+            // transparent surface: the lock fades in over the desktop and fades out to it
             color: "transparent"
             LockScreen {
                 anchors.fill: parent
