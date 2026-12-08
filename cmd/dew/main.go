@@ -565,6 +565,42 @@ func main() {
 		os.Exit(runInstaller(p, os.Args[2:]...))
 	case "uninstall":
 		os.Exit(runInstaller(p, "--uninstall"))
+	case "make-sounds":
+		outDir := ""
+		if len(os.Args) > 2 {
+			outDir = os.Args[2]
+		}
+		os.Exit(cmdMakeSounds(outDir))
+	case "lyrics":
+		artist, title, cacheDir := "", "", ""
+		if len(os.Args) > 2 {
+			artist = os.Args[2]
+		}
+		if len(os.Args) > 3 {
+			title = os.Args[3]
+		}
+		if len(os.Args) > 4 {
+			cacheDir = os.Args[4]
+		}
+		os.Exit(cmdLyrics(artist, title, cacheDir))
+	case "spotify-canvas":
+		raw, cacheDir := "", ""
+		if len(os.Args) > 2 {
+			raw = os.Args[2]
+		}
+		if len(os.Args) > 3 {
+			cacheDir = os.Args[3]
+		}
+		os.Exit(cmdSpotifyCanvas(p, raw, cacheDir))
+	case "json-merge":
+		fp, pj := "", ""
+		if len(os.Args) > 2 {
+			fp = os.Args[2]
+		}
+		if len(os.Args) > 3 {
+			pj = os.Args[3]
+		}
+		os.Exit(cmdJSONMerge(fp, pj))
 	case "-h", "--help", "help", "":
 		printHelp()
 	default:

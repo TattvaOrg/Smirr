@@ -423,7 +423,6 @@ Item {
         Quickshell.execDetached(["sh", "-c",
             "j=$(niri msg -j pick-color 2>/dev/null); " +
             "c=$(printf '%s' \"$j\" | jq -r 'if .rgb then \"#\" + ([.rgb[] | (. * 255 | round)] | map(if . < 16 then \"0\" else \"\" end + (. | tostring)) | join(\"\")) else \"\" end' 2>/dev/null); " +
-            "if [ -z \"$c\" ] && [ -n \"$j\" ]; then c=$(python3 -c 'import sys,json; d=json.load(sys.stdin); r,g,b=[max(0,min(255,round(x*255))) for x in d.get(\"rgb\",[])]; print(f\"#{r:02x}{g:02x}{b:02x}\")' <<<\"$j\" 2>/dev/null); fi; " +
             "[ -n \"$c\" ] && printf '%s' \"$c\" | wl-copy && notify-send -a dewbar 'Color copied' \"$c\""]);
     }
 

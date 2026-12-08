@@ -18,7 +18,7 @@
 #      app launchers to        ~/.local/share/applications          (Finder, Photos, Clock ... entries for dew-*.desktop)
 #      icons to                ~/.local/share/icons/hicolor/scalable/apps
 #      the Apple emoji font rule to ~/.config/fontconfig/conf.d
-#      sounds to               ~/.local/share/sounds/dew       (shipped ones, plus the rest synthesized by dew-make-sounds.py)
+#      sounds to               ~/.local/share/sounds/dew       (shipped ones, plus the rest synthesized by `dew make-sounds`)
 #      the update tool to      ~/.local/share/dew/bin/dew-update  (+ ~/.local/bin/dew-update)
 #      the start script to     ~/.local/share/dew/bin/dew-start   (+ ~/.local/bin/dew-start)
 #   5. installs ~/.config/niri/dew.kdl (and ~/.config/lniri/dew.kdl if present) and adds `include "dew.kdl"` to config.kdl
@@ -354,7 +354,6 @@ OPTIONAL=(
     "fastfetch:fastfetch:About This Linux"
     "rsync:rsync:faster, safer file sync in the installer"
     "jq:jq:wallpaper helpers (reading the dock / shell settings)"
-    "python3:python:UI sound generation and AirDrop"
     "kitty:kitty:the default terminal"
     "wtype:wtype:menu bar keyboard shortcuts in browsers and apps"
 )
@@ -406,14 +405,14 @@ pkg_for() {
                 qt6-wayland) echo qt6-qtwayland ;; qt6-svg) echo qt6-qtsvg ;; networkmanager) echo NetworkManager ;;
                 bluez-utils) echo bluez ;; "inter-font|ttf-inter") echo rsms-inter-fonts ;;
                 noto-fonts) echo google-noto-sans-fonts ;; noto-fonts-emoji) echo "google-noto-color-emoji-fonts|google-noto-emoji-fonts" ;;
-                imagemagick) echo ImageMagick ;; python) echo python3 ;; awww|mpvpaper|cliphist) echo "$p" ;; *) printf '%s' "${p%%|*}" ;;
+                imagemagick) echo ImageMagick ;; awww|mpvpaper|cliphist) echo "$p" ;; *) printf '%s' "${p%%|*}" ;;
              esac ;;
         apt) case "$p" in
                 pipewire) echo pipewire-bin ;; pipewire-pulse) echo pipewire-pulse ;; qt6-shadertools) echo qt6-shader-baker ;;
                 "qt6-multimedia-ffmpeg|qt6-multimedia") echo qml6-module-qtmultimedia ;;
                 networkmanager) echo network-manager ;; bluez-utils) echo bluez ;; libnotify) echo libnotify-bin ;;
                 "inter-font|ttf-inter") echo fonts-inter ;; noto-fonts) echo fonts-noto-core ;;
-                noto-fonts-emoji) echo fonts-noto-color-emoji ;; python) echo python3 ;; qt6-declarative|qt6-wayland|qt6-svg) echo "" ;;
+                noto-fonts-emoji) echo fonts-noto-color-emoji ;; qt6-declarative|qt6-wayland|qt6-svg) echo "" ;;
                 *) printf '%s' "${p%%|*}" ;;
              esac ;;
     esac
@@ -851,16 +850,15 @@ json_merge() { # json_merge <file> <json-object>
     local f="$1" obj="$2"
     mkdir -p "$(dirname "$f")"
     if [ ! -s "$f" ]; then printf '%s\n' "$obj" > "$f"; return 0; fi
-    if have python3; then
-        python3 - "$f" "$obj" <<'PY'
-import json, sys
-f, add = sys.argv[1], json.loads(sys.argv[2])
-try: cur = json.load(open(f))
-except Exception: cur = {}
-cur.update(add)
-json.dump(cur, open(f, "w"), indent=2)
-PY
-        return $?
+    if [ -x "$LINK_DIR/dew" ]; then
+        "$LINK_DIR/dew" json-merge "$f" "$obj" && return 0
+    fi
+    if have jq; then
+        local tmp; tmp=$(mktemp)
+        if jq -s '.[0] * .[1]' "$f" <(printf '%s' "$obj") > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
+            mv -f "$tmp" "$f"; return 0
+        fi
+        rm -f "$tmp"
     fi
     return 1
 }
@@ -873,7 +871,7 @@ apply_low_power() {
         ok "live window capture, magnification and Liquid Glass are off"
         say "  Restart DewShell (log out and in) so it reads them. Turn things back on in Settings."
     else
-        warn "could not edit the settings files (python3 missing?). In Settings turn off: Dock Behavior > Live window capture, Magnification, and set the Menu Bar style to Normal Blur."
+        warn "could not edit the settings files. In Settings turn off: Dock Behavior > Live window capture, Magnification, and set the Menu Bar style to Normal Blur."
     fi
 }
 
@@ -1627,8 +1625,8 @@ install_helper_tree() { # install_helper_tree <helper source folder>
             done
         fi
     fi
-    find "$DEW_HELPERS_DIR" -type f \( -name '*.sh' -o -name '*.py' \) -exec chmod +x {} + 2>/dev/null || true
-    n=$(find "$SCRIPTS_DIR" -maxdepth 1 -type f \( -name 'dew-*.sh' -o -name 'dew-*.py' \) | wc -l)
+    find "$DEW_HELPERS_DIR" -type f -name '*.sh' -exec chmod +x {} + 2>/dev/null || true
+    n=$(find "$SCRIPTS_DIR" -maxdepth 1 -type f -name 'dew-*.sh' | wc -l)
     ok "$n helper script(s) -> $SCRIPTS_DIR"
     # app launchers (Finder, Photos, Clock, ...)
     n=0
@@ -1690,7 +1688,7 @@ SHIM
 # a zip download (instead of a git clone / release tarball) loses the executable bit
 fix_modes() { # fix_modes <installed folder>
     [ -d "$1" ] || return 0
-    find "$1" -type f \( -name '*.sh' -o -name '*.py' -o -name dew-update \) -exec chmod +x {} + 2>/dev/null || true
+    find "$1" -type f \( -name '*.sh' -o -name dew-update \) -exec chmod +x {} + 2>/dev/null || true
     return 0
 }
 
@@ -1866,15 +1864,18 @@ install_extras() {
     if [ -n "$hroot" ] && install_helper_tree "$hroot"; then
         :
     else
-        # fallback: loose dew-*.sh / dew-*.py files somewhere in the source
+        # fallback: loose dew-*.sh files somewhere in the source
         n=0
         while IFS= read -r f; do
             mkdir -p "$SCRIPTS_DIR"
             cp -f "$f" "$SCRIPTS_DIR/$(basename "$f")"; chmod +x "$SCRIPTS_DIR/$(basename "$f")"; n=$((n+1))
-        done < <(find "$root" -type f \( -name 'dew-*.sh' -o -name 'dew-*.py' \) -not -path '*/.git/*' 2>/dev/null)
+        done < <(find "$root" -type f -name 'dew-*.sh' -not -path '*/.git/*' 2>/dev/null)
         if [ "$n" -gt 0 ]; then ok "$n helper script(s) -> $SCRIPTS_DIR"; else warn "no helper scripts (dew-*.sh) found in the source: Game Mode and video wallpapers may not work"; fi
     fi
     ensure_dewlock_shim
+    write_start_script
+    ok "start script -> $BIN_DIR/dew-start"
+    write_dew_cli
     # sounds
     n=0
     while IFS= read -r f; do
@@ -1882,10 +1883,10 @@ install_extras() {
     done < <(find "$root" -type f -name '*.wav' -path '*sounds*' -not -path '*/.git/*' 2>/dev/null)
     [ "$n" -gt 0 ] && ok "$n sound(s) -> $SOUNDS_DIR"
     # synthesize the UI sounds that are still missing (existing files are never replaced)
-    if [ -f "$SCRIPTS_DIR/dew-make-sounds.py" ] && have python3; then
-        python3 "$SCRIPTS_DIR/dew-make-sounds.py" "$SOUNDS_DIR" >/dev/null 2>&1 && ok "UI sounds ready in $SOUNDS_DIR" || warn "could not generate the UI sounds"
+    if [ -x "$LINK_DIR/dew" ]; then
+        "$LINK_DIR/dew" make-sounds "$SOUNDS_DIR" >/dev/null 2>&1 && ok "UI sounds ready in $SOUNDS_DIR" || warn "could not generate the UI sounds"
     elif [ "$n" -eq 0 ]; then
-        warn "no UI sounds installed (the repo ships none and python3 / dew-make-sounds.py is missing)"
+        warn "no UI sounds installed (dew binary not available)"
     fi
     # the update tool
     f=$(find "$root" -maxdepth 3 -type f -name dew-update -not -path '*/.git/*' 2>/dev/null | head -n1 || true)
@@ -1897,9 +1898,6 @@ install_extras() {
     else
         say "  ${D}- no dew-update tool in the source: use  dew-install  (it checks GitHub and updates)${N}"
     fi
-    write_start_script
-    ok "start script -> $BIN_DIR/dew-start"
-    write_dew_cli
     # a copy of this installer: run  dew-install  any time to update, check dependencies or run the doctor
     local self="$root/install.sh"
     [ -f "$self" ] || self="${BASH_SOURCE[0]:-}"
@@ -2018,7 +2016,7 @@ login_setup() {
     # the login screen = your DewLock (the same LockScreen.qml, shaders, fonts) + the greeter's own files
     cp -a "$LOCK_DEST"/. "$stage/sys/"
     local f
-    for f in shell.qml lock-via-ipc.sh enable-sleep-lock.sh build-shaders.sh README.md spotify-canvas.py genius-lyrics.py .gitkeep; do rm -rf "$stage/sys/$f"; done
+    for f in shell.qml lock-via-ipc.sh build-shaders.sh README.md .gitkeep; do rm -rf "$stage/sys/$f"; done
     cp -a "$src"/. "$stage/sys/"
     mv "$stage/sys/dew-greeter" "$stage/dew-greeter"
     mv "$stage/sys/dew-greeter-apply" "$stage/apply.sh"
