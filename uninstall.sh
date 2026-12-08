@@ -27,6 +27,7 @@ EOF
 done
 
 CFG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 BIN_DIR="$HOME/.local/bin"
 QS_DIR="$CFG_HOME/quickshell"
@@ -55,6 +56,7 @@ fi
 echo "==> Removing installed shell files..."
 rm -rf "$QS_DIR/DewShell" "$QS_DIR/DewLock"
 rm -f "$BIN_DIR/dew" "$BIN_DIR/dew-start" "$BIN_DIR/dew-update" "$BIN_DIR/dew-install"
+rm -f "$DATA_HOME/applications/dew-settings.desktop" "$DATA_HOME/icons/hicolor/256x256/apps/dew-settings.png"
 rm -f "$NIRI_DIR/dew.kdl" "$LNIRI_DIR/dew.kdl"
 rm -rf "$CFG_HOME/dew/scripts"
 

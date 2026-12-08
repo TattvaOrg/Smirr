@@ -525,6 +525,7 @@ Commands:
   status           Show version, systemd service state, and process state
   logs             Show recent DewShell logs
   doctor           Run full setup diagnostics
+  settings         Open Dew Settings window
   update                Update DewShell
   uninstall             Uninstall DewShell
   login-window          Switch display manager to SDDM & apply Dew theme
@@ -563,6 +564,19 @@ func main() {
 		os.Exit(cmdLogs(p, cfgName))
 	case "doctor":
 		os.Exit(runInstaller(p, "--doctor"))
+	case "settings":
+		if !isRunning("DewShell") {
+			if code := cmdStart(p, "DewShell"); code != 0 {
+				os.Exit(code)
+			}
+			time.Sleep(400 * time.Millisecond)
+		}
+		if err := exec.Command("qs", "-c", "DewShell", "ipc", "call", "settings", "open").Run(); err != nil {
+			if err2 := exec.Command("qs", "-c", "DewShell", "ipc", "call", "settings", "toggle").Run(); err2 != nil {
+				os.Exit(1)
+			}
+		}
+		os.Exit(0)
 	case "update":
 		os.Exit(runInstaller(p, os.Args[2:]...))
 	case "uninstall":

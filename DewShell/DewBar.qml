@@ -3543,7 +3543,6 @@ Scope {
         var all = [
             { title: I18n.tr("Lock Screen"), glyph: "lock", run: function () { root.lockScreen(); } },
             { title: I18n.tr("Sleep"), glyph: "moon", run: function () { root.sleepMachine(); } },
-            { title: I18n.tr("System Settings\u2026"), glyph: "gear", run: function () { openSettings(); } },
             { title: I18n.tr("Log Out"), glyph: "logout", confirm: true, run: function () { root.logOut(); } },
             { title: I18n.tr("Restart"), glyph: "restart", confirm: true, run: function () { sh("systemctl reboot"); } },
             { title: I18n.tr("Shut Down"), glyph: "power", confirm: true, run: function () { sh("systemctl poweroff"); } }
