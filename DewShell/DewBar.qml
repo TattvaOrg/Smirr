@@ -3578,7 +3578,7 @@ Scope {
     }
     function windowItems(q) {
         var out=[], s=(q||"").trim().toLowerCase(); if(!s)return out;
-        if (hub && hub.comp && hub.comp.isNiri) {
+        if (hub && hub.comp) {
             var cs = hub.comp.glassClients || [];
             for (var ci = 0; ci < cs.length && out.length < 4; ci++) {
                 var c = cs[ci], ctitle = String(c.title || ""), ccls = String(c["class"] || ""), capp = root.lookup(ccls), clabel = ctitle || (capp && capp.name) || ccls;
@@ -3587,7 +3587,8 @@ Scope {
                     out.push({ title: name, sub: I18n.tr("Open Window"), icon: icon || "", glyph: "layers", run: function(){ root.swPending = { addr: addr, ws: workspace, cls: cl }; swFocusTimer.restart(); } });
                 })(String(c.address), c.workspace && c.workspace.id > 0 ? c.workspace.id : 0, ccls, clabel, capp ? root.iconSrc(capp.icon) : "");
             }
-            return out;
+        }
+        return out;
     }
     function pathItem(path, isDir, subPrefix) {
         var home = Quickshell.env("HOME") || "";
@@ -3747,20 +3748,18 @@ Scope {
             } else if (name === "window") {
                 if (has) {
                     m.push(mi("Minimize", "", disp('hl.dsp.window.move({ workspace = "special:minimized", follow = false })')));
-                    m.push(mchk("Zoom", "", fsMode === 1, disp('hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })')));
-                    m.push(mi(floating ? "Tile Window" : "Float Window", "", disp('hl.dsp.window.float({ action = "toggle" })')));
+                    m.push(mchk("Zoom", "", fsMode === 1, function () { Quickshell.execDetached(["niri", "msg", "action", "maximize-window-to-edges"]); }));
+                    m.push(mi(floating ? "Tile Window" : "Float Window", "", function () { Quickshell.execDetached(["niri", "msg", "action", "toggle-window-floating"]); }));
                     m.push(msep());
-                    m.push(mi("Move Window Left", "", disp('hl.dsp.window.move({ direction = "left" })')));
-                    m.push(mi("Move Window Right", "", disp('hl.dsp.window.move({ direction = "right" })')));
-                    m.push(mi("Make Wider", "", disp('hl.dsp.window.resize({ x = 100, y = 0, relative = true })')));
-                    m.push(mi("Make Narrower", "", disp('hl.dsp.window.resize({ x = -100, y = 0, relative = true })')));
-                    if (Quickshell.screens.length > 1) m.push(mi("Move to Next Monitor", "", disp('hl.dsp.window.move({ monitor = "+1" })')));
-                    m.push(mi("Move to Next Workspace", "", disp('hl.dsp.window.move({ workspace = "+1" })')));
-                    m.push(mi("Move to Previous Workspace", "", disp('hl.dsp.window.move({ workspace = "-1" })')));
+                    m.push(mi("Move Window Left", "", function () { Quickshell.execDetached(["niri", "msg", "action", "move-column-left"]); }));
+                    m.push(mi("Move Window Right", "", function () { Quickshell.execDetached(["niri", "msg", "action", "move-column-right"]); }));
+                    m.push(mi("Make Wider", "", function () { Quickshell.execDetached(["niri", "msg", "action", "set-column-width", "+10%"]); }));
+                    m.push(mi("Make Narrower", "", function () { Quickshell.execDetached(["niri", "msg", "action", "set-column-width", "-10%"]); }));
+                    if (Quickshell.screens.length > 1) m.push(mi("Move to Next Monitor", "", function () { Quickshell.execDetached(["niri", "msg", "action", "move-window-to-monitor-next"]); }));
+                    m.push(mi("Move to Next Workspace", "", function () { Quickshell.execDetached(["niri", "msg", "action", "move-window-to-workspace-down"]); }));
+                    m.push(mi("Move to Previous Workspace", "", function () { Quickshell.execDetached(["niri", "msg", "action", "move-window-to-workspace-up"]); }));
                     m.push(msep());
                 }
-                m.push(mi("Show Hidden Windows", "", disp('hl.dsp.workspace.toggle_special("hidden")')));
-                m.push(mi("Show Minimized Windows", "", disp('hl.dsp.workspace.toggle_special("minimized")')));
                 var tls = ToplevelManager.toplevels.values;
                 if (tls.length > 0) m.push(msep());
                 for (i = 0; i < tls.length && i < 8; i++) {

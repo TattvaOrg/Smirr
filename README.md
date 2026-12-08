@@ -67,7 +67,7 @@
 ### One-liner (Niri / lniri)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/TattvaOrg/dew/main/install.sh | bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/TattvaOrg/dew/main/install.sh)"
 ```
 
 The terminal installer asks whether you want **1) Latest release** or **2) Main rolling**, checks and installs all required dependencies, configures Niri / lniri (`~/.config/niri/dew.kdl` or `~/.config/lniri/dew.kdl`), verifies the installation (rolling back all changes if anything fails), and offers to reboot so DewShell boots cleanly.
