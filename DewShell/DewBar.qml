@@ -4139,13 +4139,17 @@ Scope {
     onSettingsSigChanged: if (settingsReady) saveTimer.restart()
     Timer { id: saveTimer; interval: 400; onTriggered: root.saveSettings() }
 
-    function saveSettings() {
+    function stopPendingSave() { saveTimer.stop(); }
+    function buildSettingsObj() {
         var o = {};
         for (var i = 0; i < settingKeys.length; i++) {
             var k = settingKeys[i];
             o[k] = (k === "accent") ? String(root[k]) : root[k];
         }
-        store.setText(JSON.stringify(o, null, 2));
+        return o;
+    }
+    function saveSettings() {
+        store.setText(JSON.stringify(buildSettingsObj(), null, 2));
     }
     function applySettings(o, keysToApply) {
         if (!o || typeof o !== "object") return;

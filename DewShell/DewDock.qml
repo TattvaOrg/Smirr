@@ -679,11 +679,91 @@ Scope {
             readonly property string mon: ok ? g.mon : ""
         }
 
-        // ── navigation state ──
+        // ── navigation & save state ──
         property int cur: 0
         property var backStack: []
         property var fwdStack: []
         property string query: ""
+        property bool dirty: false
+        property string saveState: "idle"   // idle | saving | saved | error
+        property string saveError: ""
+
+        Timer {
+            id: saveFeedbackTimer
+            interval: 1800
+            onTriggered: if (prefsWindow.saveState === "saved") prefsWindow.saveState = "idle"
+        }
+
+        Process {
+            id: saveAllProc
+            stderr: StdioCollector {
+                onStreamFinished: {
+                    var msg = text.trim();
+                    if (msg !== "") prefsWindow.saveError = msg;
+                }
+            }
+            onExited: (code, status) => {
+                if (code === 0) {
+                    prefsWindow.dirty = false;
+                    prefsWindow.saveState = "saved";
+                    prefsWindow.saveError = "";
+                    saveFeedbackTimer.restart();
+                } else {
+                    prefsWindow.saveState = "error";
+                }
+            }
+        }
+
+        function markDirty() {
+            if (!prefsWindow.visible) return;
+            if (!root.settingsReady) return;
+            if (root.bar && !root.bar.settingsReady) return;
+            if (root.hub && root.hub.widgets && !root.hub.widgets.ready) return;
+            prefsWindow.dirty = true;
+            if (prefsWindow.saveState !== "saving") prefsWindow.saveState = "idle";
+        }
+
+        function saveAllConfigs() {
+            if (saveAllProc.running) return;
+            saveFeedbackTimer.stop();
+            prefsWindow.saveError = "";
+            prefsWindow.saveState = "saving";
+
+            saveTimer.stop();
+            if (root.bar && root.bar.stopPendingSave) root.bar.stopPendingSave();
+            if (root.hub && root.hub.widgets && root.hub.widgets.stopPendingSave) root.hub.widgets.stopPendingSave();
+
+            var files = [
+                { path: root.configDir + "/settings.json", data: root.buildSettingsObj(), merge: false }
+            ];
+            if (root.bar && root.bar.buildSettingsObj) {
+                files.push({ path: root.bar.configDir + "/settings.json", data: root.bar.buildSettingsObj(), merge: false });
+            }
+            if (root.hub && root.hub.widgets && root.hub.widgets.buildSettingsObj) {
+                files.push({ path: root.hub.widgets.configDir + "/settings.json", data: root.hub.widgets.buildSettingsObj(), merge: false });
+            }
+            if (root.lockMediaSlot !== "") {
+                files.push({ path: Quickshell.env("HOME") + "/.config/dewlock/settings.json", data: { mediaSlot: root.lockMediaSlot }, merge: true });
+            }
+
+            var payload = JSON.stringify({ files: files });
+            saveAllProc.command = [Quickshell.env("HOME") + "/.local/bin/dew", "save-config", payload];
+            saveAllProc.running = true;
+        }
+
+        Connections {
+            target: root
+            function onSettingsSigChanged() { prefsWindow.markDirty(); }
+            function onLockMediaSlotChanged() { prefsWindow.markDirty(); }
+        }
+        Connections {
+            target: root.bar
+            function onSettingsSigChanged() { prefsWindow.markDirty(); }
+        }
+        Connections {
+            target: root.hub ? root.hub.widgets : null
+            function onSettingsRevChanged() { prefsWindow.markDirty(); }
+        }
 
         // grouped like macOS System Settings (sec = sidebar section; a gap is drawn between sections)
         readonly property var panes: [
@@ -1372,12 +1452,55 @@ Scope {
                 }
                 Text {
                     x: 90
+                    width: Math.max(40, (saveBtn.visible ? saveBtn.x - 10 : parent.width - 12) - x)
                     anchors.verticalCenter: parent.verticalCenter
                     text: I18n.tr(prefsWindow.panes[prefsWindow.cur].name)
+                    elide: Text.ElideRight
                     color: pal.text
                     font.family: root.fontForWeight(Font.DemiBold, pal.fam)
                     font.pixelSize: 15
                     font.weight: Font.DemiBold
+                }
+
+                // themed Save pill button (appears when any setting is modified)
+                Rectangle {
+                    id: saveBtn
+                    anchors.right: parent.right
+                    anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: 30
+                    width: Math.max(68, saveLabel.implicitWidth + 24)
+                    radius: height / 2
+                    visible: opacity > 0.01
+                    opacity: (prefsWindow.dirty || prefsWindow.saveState !== "idle") ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    color: prefsWindow.saveState === "saved" ? "#34C759"
+                         : (prefsWindow.saveState === "error" ? "#FF3B30" : pal.accent)
+                    border.width: 1
+                    border.color: Qt.rgba(1, 1, 1, pal.dark ? 0.22 : 0.35)
+                    scale: saveMa.pressed ? 0.94 : (saveMa.containsMouse ? 1.03 : 1)
+                    Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: 180 } }
+
+                    Text {
+                        id: saveLabel
+                        anchors.centerIn: parent
+                        text: prefsWindow.saveState === "saving" ? I18n.tr("Saving…")
+                            : (prefsWindow.saveState === "saved" ? I18n.tr("Saved")
+                            : (prefsWindow.saveState === "error" ? I18n.tr("Retry") : I18n.tr("Save")))
+                        color: "white"
+                        font.family: root.fontForWeight(Font.DemiBold, pal.fam)
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                    }
+                    MouseArea {
+                        id: saveMa
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        enabled: prefsWindow.saveState !== "saving"
+                        onClicked: prefsWindow.saveAllConfigs()
+                    }
                 }
             }
 
@@ -3522,7 +3645,11 @@ Scope {
                 property string loginWallNotice: ""
                 Component.onCompleted: { slotGet.running = true; loginWallGet.running = true; }
                 Process { id: slotGet; command: ["sh", "-c", "jq -r '.mediaSlot // \"top\"' \"$HOME/.config/dewlock/settings.json\" 2>/dev/null || echo top"]
-                          stdout: StdioCollector { onStreamFinished: lockPane.slot = text.trim() === "bottom" ? "bottom" : "top" } }
+                          stdout: StdioCollector { onStreamFinished: {
+                              var s = text.trim() === "bottom" ? "bottom" : "top";
+                              lockPane.slot = s;
+                              root.lockMediaSlot = s;
+                          } } }
                 Process {
                     id: loginWallGet
                     command: [Quickshell.env("HOME") + "/.local/bin/dew", "get-login-wallpaper"]
@@ -3561,6 +3688,7 @@ Scope {
                             current: lockPane.slot === "bottom" ? 1 : 0
                             onPicked: i => {
                                 lockPane.slot = i === 1 ? "bottom" : "top";
+                                root.lockMediaSlot = lockPane.slot;
                                 Quickshell.execDetached(["sh", "-c", "mkdir -p \"$HOME/.config/dewlock\" && printf '{\\n  \"mediaSlot\": \"%s\"\\n}\\n' \"$1\" > \"$HOME/.config/dewlock/settings.json\"", "sh", lockPane.slot]);
                             }
                         }
@@ -4463,13 +4591,14 @@ Scope {
         showTrash, showLabels, showIndicators, bounceOnLaunch, showThumbs, windowCapture, glassLive, iconTint, iconTintColor, iconTintStrength,
         transparentMode, transparentDock, transparentWidgets, transparentBar, transparentSidebar].join("|")
     property bool settingsReady: false
+    property string lockMediaSlot: ""
     onSettingsSigChanged: if (settingsReady) saveTimer.restart()
     onShowTrashChanged: { rebuild(); if (showTrash) trashCheck(); }
     onShowThumbsChanged: rebuild()
     onWindowCaptureChanged: rebuild()
 
-    function saveSettings() {
-        var o = {
+    function buildSettingsObj() {
+        return {
             dockEnabled: dockEnabled, settingsEnabled: settingsEnabled, desktopIcons: desktopIcons, desktopIconSize: desktopIconSize, iconSize: iconSize, magnification: magnification, magnificationEnabled: magnificationEnabled,
             spacing: spacing, margin: margin, cornerRadius: cornerRadius,
             darkMode: darkMode, appearanceMode: appearanceMode, glassOpacity: glassOpacity, dockStyle: dockStyle, wallpaperPath: wallpaperPath, glassDebug: glassDebug,
@@ -4482,7 +4611,9 @@ Scope {
             transparentMode: transparentMode, transparentDock: transparentDock, transparentWidgets: transparentWidgets,
             transparentBar: transparentBar, transparentSidebar: transparentSidebar
         };
-        settingsStore.setText(JSON.stringify(o, null, 2));
+    }
+    function saveSettings() {
+        settingsStore.setText(JSON.stringify(buildSettingsObj(), null, 2));
     }
 
     function applySettings(o) {
