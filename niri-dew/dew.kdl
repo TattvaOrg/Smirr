@@ -5,6 +5,12 @@
 spawn-at-startup "awww-daemon"
 spawn-at-startup "sh" "-c" "~/.local/bin/dew start"
 
+// Place wallpaper daemons in the Niri / lniri backdrop so the wallpaper shows behind all workspaces & Overview
+layer-rule {
+    match namespace="^(awww|awww-daemon|swww|swww-daemon|mpvpaper|swaybg)$"
+    place-within-backdrop true
+}
+
 // Float DewShell's Settings & Clock windows with macOS-like floating dimensions (lniri / Niri)
 window-rule {
     match app-id=r#"^org\.quickshell$"# title=r#"^(dew Settings)$"#

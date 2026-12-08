@@ -1418,6 +1418,7 @@ Item {
                 id: avatarImg
                 anchors.fill: parent
                 source: ls.st.avatar !== "" ? "file://" + ls.st.avatar : ""
+                cache: false
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true; smooth: true; mipmap: true
                 sourceSize: Qt.size(256, 256)

@@ -65,6 +65,7 @@ Scope {
     }
 
     // ═════ Displays: main display + resolution / refresh, with a macOS-style "keep or revert" safety net ═════
+    property int avatarVer: 0
     property var displays: ({ primary: "", modes: {} })      // saved in ~/.config/dew/displays.json
     property var monList: []                                  // Niri / lniri outputs (live)
     property string pendingOut: ""                            // a mode change waiting for "Keep"
@@ -1163,7 +1164,7 @@ Scope {
                         Item { id: acctMask; anchors.fill: parent; visible: false; layer.enabled: true; Rectangle { anchors.fill: parent; radius: width / 2; color: "black" } }
                         Rectangle { anchors.fill: parent; radius: width / 2; color: pal.ctrl }
                         Image {
-                            anchors.fill: parent; source: "file://" + Quickshell.env("HOME") + "/.face"; sourceSize: Qt.size(96, 96)
+                            anchors.fill: parent; source: "file://" + Quickshell.env("HOME") + "/.face?" + root.avatarVer; sourceSize: Qt.size(96, 96)
                             fillMode: Image.PreserveAspectCrop; cache: false
                             layer.enabled: true; layer.effect: MultiEffect { maskEnabled: true; maskSource: acctMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
                         }
@@ -3727,12 +3728,11 @@ Scope {
                         id: upic
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: 84; height: 84
-                        property int ver: 0
                         Item { id: upMask; anchors.fill: parent; visible: false; layer.enabled: true; Rectangle { anchors.fill: parent; radius: width / 2; color: "black" } }
                         Rectangle { anchors.fill: parent; radius: width / 2; color: pal.ctrl }
                         Image {
                             anchors.fill: parent; cache: false; fillMode: Image.PreserveAspectCrop; sourceSize: Qt.size(200, 200)
-                            source: "file://" + Quickshell.env("HOME") + "/.face?" + upic.ver
+                            source: "file://" + Quickshell.env("HOME") + "/.face?" + root.avatarVer
                             layer.enabled: true; layer.effect: MultiEffect { maskEnabled: true; maskSource: upMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
                         }
                     }
@@ -3754,8 +3754,16 @@ Scope {
                 }
                 Process {
                     id: picProc
-                    command: ["sh", "-c", "f=$(zenity --file-selection --title='Choose a picture' --file-filter='Images | *.png *.jpg *.jpeg *.webp' 2>/dev/null || kdialog --getopenfilename \"$HOME/Pictures\" 'image/png image/jpeg image/webp' 2>/dev/null); [ -n \"$f\" ] && magick \"$f\" -resize 512x512^ -gravity center -extent 512x512 \"$HOME/.face\" && echo ok"]
-                    stdout: StdioCollector { onStreamFinished: if (text.indexOf("ok") >= 0) upic.ver++ }
+                    command: ["sh", "-c",
+                        "f=$(zenity --file-selection --title='Choose a picture' --file-filter='Images | *.png *.jpg *.jpeg *.webp' 2>/dev/null || kdialog --getopenfilename \"$HOME/Pictures\" 'image/png image/jpeg image/webp' 2>/dev/null); "
+                        + "[ -n \"$f\" ] || exit 0; "
+                        + "if command -v magick >/dev/null 2>&1; then magick \"$f\" -resize 512x512^ -gravity center -extent 512x512 \"$HOME/.face\"; "
+                        + "else cp -f \"$f\" \"$HOME/.face\"; fi && "
+                        + "cp -f \"$HOME/.face\" \"$HOME/.face.icon\" && "
+                        + "(command -v busctl >/dev/null 2>&1 && busctl call org.freedesktop.Accounts \"/org/freedesktop/Accounts/User$(id -u)\" org.freedesktop.Accounts.User SetIconFile s \"$HOME/.face\" >/dev/null 2>&1 || true) && "
+                        + "(command -v dew-greeter-sync >/dev/null 2>&1 && dew-greeter-sync --quiet >/dev/null 2>&1 || true) && "
+                        + "echo ok"]
+                    stdout: StdioCollector { onStreamFinished: if (text.indexOf("ok") >= 0) root.avatarVer++ }
                 }
             }
         }
