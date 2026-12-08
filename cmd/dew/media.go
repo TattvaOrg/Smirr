@@ -30,22 +30,79 @@ type lyricsResult struct {
 }
 
 var (
-	reParens     = regexp.MustCompile(`[\(\[][^\)\]]*[\)\]]`)
-	reDashSuffix = regexp.MustCompile(` - .*$`)
-	reNonAlnum   = regexp.MustCompile(`[^a-zA-Z0-9]`)
-	reBr         = regexp.MustCompile(`(?i)<br\s*/?>`)
-	reBlockEnd   = regexp.MustCompile(`(?i)</?(p|div)[^>]*>`)
-	reTag        = regexp.MustCompile(`<[^>]+>`)
-	reContainer  = regexp.MustCompile(`(?is)<div[^>]*(?:data-lyrics-container="true"|class="[^"]*Lyrics__Container[^"]*")[^>]*>(.*?)</div>`)
-	reTrackColon = regexp.MustCompile(`spotify:track:([a-zA-Z0-9]{22})`)
-	reTrackExact = regexp.MustCompile(`^[a-zA-Z0-9]{22}$`)
-	reTrackURL   = regexp.MustCompile(`track/([a-zA-Z0-9]{22})`)
-	reMP4URL     = regexp.MustCompile(`https?://[a-zA-Z0-9.\-/_]+\.mp4`)
+	reParens       = regexp.MustCompile(`[\(\[][^\)\]]*[\)\]]`)
+	reDashSuffix   = regexp.MustCompile(` - .*$`)
+	rePipeSuffix   = regexp.MustCompile(`\s*\|\s*.*$`)
+	reBrowserTitle = regexp.MustCompile(`(?i)\s*(?:-|—|–|\|)\s*(?:youtube\s*music|youtube)\s*$`)
+	reTopicArtist  = regexp.MustCompile(`(?i)\s*-\s*topic\s*$`)
+	reMultiSpace   = regexp.MustCompile(`\s+`)
+	reNonAlnum     = regexp.MustCompile(`[^a-zA-Z0-9]`)
+	reBr           = regexp.MustCompile(`(?i)<br\s*/?>`)
+	reBlockEnd     = regexp.MustCompile(`(?i)</?(p|div)[^>]*>`)
+	reTag          = regexp.MustCompile(`<[^>]+>`)
+	reContainer    = regexp.MustCompile(`(?is)<div[^>]*(?:data-lyrics-container="true"|class="[^"]*Lyrics__Container[^"]*")[^>]*>(.*?)</div>`)
+	reTrackColon   = regexp.MustCompile(`spotify:track:([a-zA-Z0-9]{22})`)
+	reTrackExact   = regexp.MustCompile(`^[a-zA-Z0-9]{22}$`)
+	reTrackURL     = regexp.MustCompile(`track/([a-zA-Z0-9]{22})`)
+	reMP4URL       = regexp.MustCompile(`https?://[a-zA-Z0-9.\-/_]+\.mp4`)
 )
 
+func isTitleNoiseSuffix(s string) bool {
+	l := strings.ToLower(strings.TrimSpace(s))
+	if l == "" {
+		return true
+	}
+	for _, kw := range []string{
+		"live", "remaster", "official", "audio", "video", "lyric", "hd", "4k",
+		"full", "acoustic", "instrumental", "karaoke", "remix", "cover",
+		"sped up", "slowed", "reverb", "version", "edit", "explicit", "clean",
+	} {
+		if strings.Contains(l, kw) {
+			return true
+		}
+	}
+	return false
+}
+
+func cleanMediaMeta(rawArtist, rawTitle string) (string, string) {
+	artist := strings.TrimSpace(rawArtist)
+	artist = reTopicArtist.ReplaceAllString(artist, "")
+	artist = strings.TrimSpace(artist)
+	if strings.EqualFold(artist, "YouTube") || strings.EqualFold(artist, "YouTube Music") || strings.EqualFold(artist, "Unknown Artist") {
+		artist = ""
+	}
+	if strings.HasSuffix(artist, "VEVO") && len(artist) > 4 {
+		artist = strings.TrimSpace(strings.TrimSuffix(artist, "VEVO"))
+	}
+
+	title := strings.TrimSpace(rawTitle)
+	title = reBrowserTitle.ReplaceAllString(title, "")
+	title = reParens.ReplaceAllString(title, "")
+	title = rePipeSuffix.ReplaceAllString(title, "")
+	title = reMultiSpace.ReplaceAllString(strings.TrimSpace(title), " ")
+
+	for _, sep := range []string{" - ", " – ", " — "} {
+		if left, right, ok := strings.Cut(title, sep); ok {
+			left = strings.TrimSpace(left)
+			right = strings.TrimSpace(right)
+			if isTitleNoiseSuffix(right) {
+				title = left
+			} else if left != "" && right != "" {
+				artist = left
+				title = right
+			}
+			break
+		}
+	}
+	return strings.TrimSpace(artist), strings.TrimSpace(title)
+}
+
 func cleanTitle(title string) string {
-	t := reParens.ReplaceAllString(title, "")
-	t = reDashSuffix.ReplaceAllString(t, "")
+	_, t := cleanMediaMeta("", title)
+	if t == "" {
+		t = reParens.ReplaceAllString(title, "")
+		t = reDashSuffix.ReplaceAllString(t, "")
+	}
 	return strings.TrimSpace(t)
 }
 
@@ -95,12 +152,10 @@ func httpGetBytes(reqURL string, headers map[string]string, timeout time.Duratio
 	return io.ReadAll(resp.Body)
 }
 
-func cmdLyrics(artist, title, cacheDir string) int {
-	artist = strings.TrimSpace(artist)
-	title = strings.TrimSpace(title)
+func fetchGeniusLyrics(artist, title, cacheDir string) (lyricsResult, bool) {
+	artist, title = cleanMediaMeta(artist, title)
 	if artist == "" && title == "" {
-		fmt.Println("{}")
-		return 0
+		return lyricsResult{}, false
 	}
 	if cacheDir == "" {
 		home, _ := os.UserHomeDir()
@@ -115,19 +170,17 @@ func cmdLyrics(artist, title, cacheDir string) int {
 	if data, err := os.ReadFile(cacheFile); err == nil && len(data) > 10 {
 		var cached lyricsResult
 		if json.Unmarshal(data, &cached) == nil && cached.Plain != "" {
-			fmt.Println(string(data))
-			return 0
+			return cached, true
 		}
 	}
 
-	query := strings.TrimSpace(artist + " " + cleanTitle(title))
+	query := strings.TrimSpace(artist + " " + title)
 	searchURL := "https://genius.com/api/search/multi?q=" + url.QueryEscape(query)
 	hdr := map[string]string{"User-Agent": browserUA}
 
 	body, err := httpGetBytes(searchURL, hdr, 7*time.Second)
 	if err != nil {
-		fmt.Println("{}")
-		return 0
+		return lyricsResult{}, false
 	}
 	var searchResp struct {
 		Response struct {
@@ -142,8 +195,7 @@ func cmdLyrics(artist, title, cacheDir string) int {
 		} `json:"response"`
 	}
 	if json.Unmarshal(body, &searchResp) != nil {
-		fmt.Println("{}")
-		return 0
+		return lyricsResult{}, false
 	}
 	songPath := ""
 	for _, sec := range searchResp.Response.Sections {
@@ -153,18 +205,15 @@ func cmdLyrics(artist, title, cacheDir string) int {
 		}
 	}
 	if songPath == "" {
-		fmt.Println("{}")
-		return 0
+		return lyricsResult{}, false
 	}
 	pageHTML, err := httpGetBytes("https://genius.com"+songPath, hdr, 8*time.Second)
 	if err != nil {
-		fmt.Println("{}")
-		return 0
+		return lyricsResult{}, false
 	}
 	lyricsText := extractLyricsFromHTML(string(pageHTML))
 	if len(lyricsText) < 20 {
-		fmt.Println("{}")
-		return 0
+		return lyricsResult{}, false
 	}
 	var lines []lyricLine
 	for _, l := range strings.Split(lyricsText, "\n") {
@@ -173,13 +222,136 @@ func cmdLyrics(artist, title, cacheDir string) int {
 		}
 	}
 	res := lyricsResult{Plain: lyricsText, Lines: lines, Source: "genius"}
+	if out, err := json.Marshal(res); err == nil {
+		_ = os.WriteFile(cacheFile, out, 0o644)
+	}
+	return res, true
+}
+
+func cmdLyrics(artist, title, cacheDir string) int {
+	res, ok := fetchGeniusLyrics(artist, title, cacheDir)
+	if !ok {
+		fmt.Println("{}")
+		return 0
+	}
 	out, err := json.Marshal(res)
 	if err != nil {
 		fmt.Println("{}")
 		return 0
 	}
-	_ = os.WriteFile(cacheFile, out, 0o644)
 	fmt.Println(string(out))
+	return 0
+}
+
+type lrclibEntry struct {
+	SyncedLyrics string  `json:"syncedLyrics"`
+	PlainLyrics  string  `json:"plainLyrics"`
+	Instrumental bool    `json:"instrumental"`
+	Duration     float64 `json:"duration"`
+}
+
+func pickLRCLibResult(items []lrclibEntry, targetDur int) *lrclibEntry {
+	var best *lrclibEntry
+	bestScore := -1e9
+	for i := range items {
+		it := &items[i]
+		if it.Instrumental || (it.SyncedLyrics == "" && it.PlainLyrics == "") {
+			continue
+		}
+		score := 0.0
+		if it.SyncedLyrics != "" {
+			score += 1000.0
+		}
+		if targetDur > 0 && it.Duration > 0 {
+			diff := it.Duration - float64(targetDur)
+			if diff < 0 {
+				diff = -diff
+			}
+			score -= diff
+		}
+		if best == nil || score > bestScore {
+			best = it
+			bestScore = score
+		}
+	}
+	return best
+}
+
+func cmdLyricsLookup(artist, title, album, durStr string) int {
+	cleanArtist, cleanT := cleanMediaMeta(artist, title)
+	if cleanT == "" {
+		cleanT = strings.TrimSpace(title)
+	}
+	if cleanArtist == "" && cleanT == "" {
+		fmt.Println("{}")
+		return 0
+	}
+	dur := 0
+	if n, err := fmt.Sscanf(strings.TrimSpace(durStr), "%d", &dur); n != 1 || err != nil || dur < 0 {
+		dur = 0
+	}
+	hdr := map[string]string{"User-Agent": "dew-widgets (quickshell)"}
+
+	if cleanArtist != "" && cleanT != "" {
+		q := url.Values{}
+		q.Set("track_name", cleanT)
+		q.Set("artist_name", cleanArtist)
+		if strings.TrimSpace(album) != "" {
+			q.Set("album_name", strings.TrimSpace(album))
+		}
+		if dur > 0 {
+			q.Set("duration", fmt.Sprintf("%d", dur))
+		}
+		if body, err := httpGetBytes("https://lrclib.net/api/get?"+q.Encode(), hdr, 8*time.Second); err == nil {
+			var it lrclibEntry
+			if json.Unmarshal(body, &it) == nil && (it.SyncedLyrics != "" || it.PlainLyrics != "" || it.Instrumental) {
+				fmt.Println(string(body))
+				return 0
+			}
+		}
+	}
+
+	queries := []string{}
+	if cleanArtist != "" && cleanT != "" {
+		queries = append(queries, cleanArtist+" "+cleanT)
+	}
+	if cleanT != "" {
+		queries = append(queries, cleanT)
+	}
+	var plainFallback *lrclibEntry
+	for _, qStr := range queries {
+		u := "https://lrclib.net/api/search?q=" + url.QueryEscape(qStr)
+		body, err := httpGetBytes(u, hdr, 8*time.Second)
+		if err != nil {
+			continue
+		}
+		var items []lrclibEntry
+		if json.Unmarshal(body, &items) != nil || len(items) == 0 {
+			continue
+		}
+		if picked := pickLRCLibResult(items, dur); picked != nil {
+			if picked.SyncedLyrics != "" {
+				out, _ := json.Marshal(picked)
+				fmt.Println(string(out))
+				return 0
+			}
+			if plainFallback == nil {
+				plainFallback = picked
+			}
+		}
+	}
+
+	if res, ok := fetchGeniusLyrics(cleanArtist, cleanT, ""); ok && res.Plain != "" {
+		out, _ := json.Marshal(map[string]string{"plainLyrics": res.Plain})
+		fmt.Println(string(out))
+		return 0
+	}
+	if plainFallback != nil {
+		out, _ := json.Marshal(plainFallback)
+		fmt.Println(string(out))
+		return 0
+	}
+	fmt.Println("{}")
 	return 0
 }
 

@@ -603,6 +603,21 @@ func main() {
 			cacheDir = os.Args[4]
 		}
 		os.Exit(cmdLyrics(artist, title, cacheDir))
+	case "lyrics-lookup":
+		artist, title, album, dur := "", "", "", ""
+		if len(os.Args) > 2 {
+			artist = os.Args[2]
+		}
+		if len(os.Args) > 3 {
+			title = os.Args[3]
+		}
+		if len(os.Args) > 4 {
+			album = os.Args[4]
+		}
+		if len(os.Args) > 5 {
+			dur = os.Args[5]
+		}
+		os.Exit(cmdLyricsLookup(artist, title, album, dur))
 	case "spotify-canvas":
 		raw, cacheDir := "", ""
 		if len(os.Args) > 2 {
