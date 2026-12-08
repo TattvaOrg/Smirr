@@ -9,10 +9,6 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-lightgrey?style=for-the-badge" alt="MIT License" /></a>
 </div>
 <p align="center">
-  <img width="854" alt="DewShell quick showcase" src="https://github.com/user-attachments/assets/b75da31c-73a3-4830-af70-2e0b74f85bf0" />
-</p>
-
-<p align="center">
   <a href="#install">Install</a> ·
   <a href="#uninstall">Uninstall</a> ·
   <a href="#niri-configuration">Niri config</a> ·
@@ -24,6 +20,9 @@
 <img width="1366" height="768" alt="dew" src="https://github.com/user-attachments/assets/ebcfbe30-67ff-4962-b401-cac5cacd6701" />
 <!--
 ### Desktop & Menu Bar
+<p align="center">
+  <img width="854" alt="DewShell quick showcase" src="https://github.com/user-attachments/assets/b75da31c-73a3-4830-af70-2e0b74f85bf0" />
+</p>
 <p align="center">
   <img width="100%" alt="Desktop: widgets, menu bar on top and Dock at the bottom" src="https://github.com/user-attachments/assets/600f75bc-b4d1-442d-bec5-41ee7dfa5023" />
 </p>
