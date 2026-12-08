@@ -1,0 +1,12 @@
+[SddmGreeterTheme]
+Name=Dew
+Description=macOS Tahoe-style Liquid Glass SDDM theme for DewShell (Niri / lniri)
+Author=TattvaOrg
+License=MIT
+Type=sddm-theme
+Version=1.0
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=dew-sddm
+Theme-API=2.0
+QtVersion=6
