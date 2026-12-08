@@ -34,6 +34,9 @@ JSON=0 YES=0 FORCE=0 REF=""
 
 gh_api() { curl -fsSL --max-time 15 ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} -H "Accept: $1" "$2"; }
 latest_release() {
+    local url tag
+    url=$(curl -fsSL --max-time 15 -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null || true)
+    case "$url" in */releases/tag/*) tag="${url##*/releases/tag/}"; tag="${tag%%[?#]*}"; [ -n "$tag" ] && { printf '%s' "$tag"; return 0; } ;; esac
     gh_api application/vnd.github+json "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null \
         | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1
 }
@@ -44,7 +47,10 @@ is_ver() { [[ "$(norm "$1")" =~ ^[0-9]+(\.[0-9]+)*([-+.][0-9A-Za-z.-]+)?$ ]]; }
 # returns 0 if $1 is the same as or newer than $2 (numeric dotted compare)
 ver_ge() { [ "$(printf '%s\n%s\n' "$(norm "$2")" "$(norm "$1")" | sort -V | tail -n1)" = "$(norm "$1")" ]; }
 branch_version() {
-    gh_api text/plain "https://raw.githubusercontent.com/$REPO/$BRANCH/VERSION" 2>/dev/null | head -n1 | tr -d '[:space:]'
+    local v
+    v=$(gh_api text/plain "https://raw.githubusercontent.com/$REPO/$BRANCH/DewShell/VERSION" 2>/dev/null | head -n1 | tr -d '[:space:]')
+    [ -n "$v" ] || v=$(gh_api text/plain "https://raw.githubusercontent.com/$REPO/$BRANCH/VERSION" 2>/dev/null | head -n1 | tr -d '[:space:]')
+    printf '%s' "$v"
 }
 
 LATEST="" LATEST_TYPE=""
