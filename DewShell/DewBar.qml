@@ -3519,19 +3519,32 @@ Scope {
     // Those entries are run inside the configured terminal instead ("$@" keeps every argument intact, no quoting issues).
     function runEntry(e) {
         if (!e) return;
+        var ent = e;
+        if (e.id) {
+            try {
+                var fresh = DesktopEntries.byId(e.id);
+                if (fresh) ent = fresh;
+            } catch (err) { }
+        }
         var cmd = [];
-        try { cmd = e.command ? Array.prototype.slice.call(e.command) : []; } catch (err) { cmd = []; }
-        if (e.runInTerminal === true && cmd.length > 0) {
+        try { cmd = ent.command ? Array.prototype.slice.call(ent.command) : []; } catch (err2) { cmd = []; }
+        if (ent.runInTerminal === true && cmd.length > 0) {
             var t = (terminal || "").trim() !== "" ? terminal : "kitty";
             var wd = "";
-            try { wd = e.workingDirectory || ""; } catch (err2) { wd = ""; }
+            try { wd = ent.workingDirectory || ""; } catch (err3) { wd = ""; }
             var script = (wd !== "" ? "cd \"$MS_WD\" 2>/dev/null; " : "")
                        + "if command -v " + t.split(/\s+/)[0] + " >/dev/null 2>&1; then exec " + t + " -e \"$@\"; fi; "
                        + "for tm in kitty alacritty foot wezterm ghostty konsole xterm; do command -v $tm >/dev/null 2>&1 && exec $tm -e \"$@\"; done";
             Quickshell.execDetached(["env", "MS_WD=" + wd, "sh", "-c", script, "sh"].concat(cmd));
             return;
         }
-        e.execute();
+        var ok = false;
+        if (typeof ent.execute === "function") {
+            try { ent.execute(); ok = true; } catch (err4) { ok = false; }
+        }
+        if (!ok && (ent.id || e.id)) {
+            Quickshell.execDetached(["gtk-launch", ent.id || e.id]);
+        }
     }
     function appRunner(e) { return function () { launchApp(e); }; }
     function appItems(q, limit) {
@@ -4810,10 +4823,13 @@ Scope {
     function hlWorkspace(sel) {
         if (hub && hub.comp) {
             if (hub.comp.isNiri) {
+                if (sel === "e-1") { Quickshell.execDetached(["niri", "msg", "action", "focus-workspace-up"]); return; }
+                if (sel === "e+1") { Quickshell.execDetached(["niri", "msg", "action", "focus-workspace-down"]); return; }
                 // sel is workspace id; look up its idx for niri msg action focus-workspace
                 var ws = hub.comp.workspaces || [];
+                var selNum = Number(sel);
                 for (var i = 0; i < ws.length; i++) {
-                    if (ws[i].id === sel) { hub.comp.switchWorkspace(ws[i].idx); return; }
+                    if (ws[i].id === selNum) { hub.comp.switchWorkspace(ws[i].idx); return; }
                 }
             }
             hub.comp.switchWorkspace(sel);
@@ -4822,20 +4838,30 @@ Scope {
     // The counter shows the workspaces the compositor really has, nothing more.
     // Set wsMin above 0 only if you want workspaces 1..wsMin to be shown even when they do not exist.
     property int wsMin: 0
-    readonly property var wsIds: {
-        var ids = [], i, j, id;
-        for (i = 1; i <= root.wsMin; i++) ids.push(i);
+    function wsItemsForScreen(monName) {
+        var list = [], seenId = {}, i, j;
         if (hub && hub.comp) {
             var nvals = hub.comp.workspaces || [];
             for (j = 0; j < nvals.length; j++) {
-                id = nvals[j].id;
-                if (id > 0 && ids.indexOf(id) < 0) ids.push(id);
+                var w = nvals[j];
+                if (monName && w.output && w.output !== monName) continue;
+                if (w.id > 0 && !seenId[w.id]) {
+                    seenId[w.id] = true;
+                    list.push({ id: w.id, idx: w.idx > 0 ? w.idx : (list.length + 1) });
+                }
             }
-            if (hub.comp.focusedWorkspaceId > 0 && ids.indexOf(hub.comp.focusedWorkspaceId) < 0) ids.push(hub.comp.focusedWorkspaceId);
+            if (list.length === 0 && hub.comp.focusedWorkspaceId > 0) {
+                list.push({ id: hub.comp.focusedWorkspaceId, idx: 1 });
+            }
         }
-        if (ids.length === 0) ids.push(1);
-        ids.sort(function (a, b) { return a - b; });
-        return ids;
+        for (i = 1; i <= root.wsMin; i++) {
+            var hasIdx = false;
+            for (j = 0; j < list.length; j++) if (list[j].idx === i) { hasIdx = true; break; }
+            if (!hasIdx) list.push({ id: i, idx: i });
+        }
+        if (list.length === 0) list.push({ id: 1, idx: 1 });
+        list.sort(function (a, b) { return a.idx - b.idx; });
+        return list;
     }
     function wsOccupied(id) {
         if (hub && hub.comp) {
@@ -5812,12 +5838,12 @@ Scope {
                         readonly property var mon: (root.hub && root.hub.comp) ? root.hub.comp.monitorForScreen(perScreen.modelData) : null
                         readonly property int activeId: mon && mon.activeWorkspace ? mon.activeWorkspace.id : ((root.hub && root.hub.comp) ? root.hub.comp.focusedWorkspaceId : -1)
                         Repeater {
-                            model: root.wsIds
+                            model: root.wsItemsForScreen(wsRow.mon ? wsRow.mon.name : "")
                             delegate: Item {
                                 id: wsi
                                 required property var modelData
-                                readonly property bool cur: wsRow.activeId === modelData
-                                readonly property bool busy: root.wsOccupied(modelData)
+                                readonly property bool cur: wsRow.activeId === modelData.id
+                                readonly property bool busy: root.wsOccupied(modelData.id)
                                 width: 22; height: 28
                                 Rectangle {
                                     anchors.centerIn: parent
@@ -5830,7 +5856,7 @@ Scope {
                                 }
                                 Text {
                                     anchors.centerIn: parent
-                                    text: "" + wsi.modelData
+                                    text: "" + wsi.modelData.idx
                                     color: wsi.cur ? bpal.fg : (wsi.busy ? bpal.fg2 : bpal.fg3)
                                     font.family: root.fontForWeight((wsi.cur ? Font.DemiBold : Font.Normal), bpal.fam)
                                     font.pixelSize: 13
@@ -5841,7 +5867,7 @@ Scope {
                                     id: wsMa
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    onClicked: { ui.pop = ""; root.hlWorkspace("" + wsi.modelData); }
+                                    onClicked: { ui.pop = ""; root.hlWorkspace(wsi.modelData.id); }
                                 }
                             }
                         }
