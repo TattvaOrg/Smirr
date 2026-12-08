@@ -65,6 +65,9 @@
 
 ### One-liner (Niri / lniri)
 
+>[!IMPORTANT]
+> Use [Lniri](https://github.com/TattvaOrg/lniri) for the absolute experience because this repo is a part of an eco system created by tattva's contributors.
+
 ```bash
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/TattvaOrg/dew/main/install.sh)"
 ```
