@@ -33,6 +33,11 @@ if [ -z "$wall" ]; then
     fi
 fi
 for f in "$D"/wallpaper.*; do [ -e "$f" ] || continue; [ "$f" = "$wall" ] || rm -f "$f"; done
+if [ -n "$wall" ] && [ -f "$wall" ]; then
+    ln -sf "$(basename "$wall")" "$D/wallpaper"
+else
+    rm -f "$D/wallpaper"
+fi
 
 # ── picture and name ──
 avatar=""
