@@ -17,7 +17,8 @@
 
 ---
 
-<img width="1366" height="768" alt="dew" src="https://github.com/user-attachments/assets/ebcfbe30-67ff-4962-b401-cac5cacd6701" />
+https://github.com/user-attachments/assets/f25fa652-b4a7-4f10-b724-034210b75805
+
 <!--
 ### Desktop & Menu Bar
 <p align="center">
