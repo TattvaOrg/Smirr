@@ -55,7 +55,7 @@ Item {
     // Effective bars list and stable ID list (prevents PanelWindow recreation on slider drags)
     readonly property var effectiveBars: {
         var _ = configRev;
-        if (!host || !host.settingsReady || !host.dockEnabled) return [];
+        if (!host || !host.settingsReady || !host.drizzleReady || !host.dockEnabled) return [];
         var all = DC.effectiveBars(config);
         return all.filter(function(b) { return b && b.enabled !== false; });
     }
@@ -411,7 +411,7 @@ Item {
             implicitHeight: isVert ? (screen ? screen.height : 1080) : surfaceBreadth
             color: "transparent"
 
-            exclusionMode: ExclusionMode.Normal
+            exclusionMode: barCfg.visibility === "always-show" ? ExclusionMode.Normal : ExclusionMode.Ignore
             exclusiveZone: barCfg.visibility === "always-show" ? (dockThickness + marginPx) : 0
 
             WlrLayershell.namespace: "dewdock"
