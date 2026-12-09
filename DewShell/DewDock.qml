@@ -30,6 +30,7 @@ import Quickshell.Services.Pipewire
 import Quickshell.Services.UPower
 import "I18n.js" as I18n
 import "Fonts.js" as Fonts
+import "DrizzleConfig.js" as DC
 
 Scope {
     id: root
@@ -2096,230 +2097,365 @@ Scope {
         Component {
             id: paneDock
             Column {
-                spacing: 10
+                id: dPane
+                spacing: 12
+                readonly property var allBars: {
+                    var _ = root.drizzleRev;
+                    return DC.effectiveBars(root.drizzleConfig);
+                }
+                readonly property var curBar: {
+                    var idx = Math.max(0, Math.min(root.selectedBarIdx, allBars.length - 1));
+                    return allBars[idx] || DC.defaultBar("bar-1", "Main Bar");
+                }
+                readonly property var lro: (root.drizzleConfig && root.drizzleConfig.low_ram_options)
+                    ? root.drizzleConfig.low_ram_options
+                    : DC.defaultLowRamOptions()
+                readonly property bool isLowRam: !!(root.drizzleConfig && root.drizzleConfig.low_ram_mode)
 
-                // live preview
-                Rectangle {
-                    id: pv
-                    width: parent.width
-                    height: 150
-                    radius: 10
-                    clip: true
-                    border.width: 1
-                    border.color: pal.cardBorder
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: "#4158D0" }
-                        GradientStop { position: 0.55; color: "#9B59D0" }
-                        GradientStop { position: 1.0; color: "#F3805A" }
+                // ── Multi-Bar Management ──
+                SLabel { t: pal; header: true; text: I18n.tr("Dock Bars") }
+                SCard {
+                    t: pal
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Select Bar")
+                        subtitle: I18n.tr("Configure one or more independent dock bars")
+                        Row {
+                            spacing: 6
+                            SSegmented {
+                                t: pal
+                                model: dPane.allBars.map(function(b) { return b.name || b.id; })
+                                segWidth: 74
+                                current: Math.max(0, Math.min(root.selectedBarIdx, dPane.allBars.length - 1))
+                                onPicked: i => root.selectedBarIdx = i
+                            }
+                            SButton {
+                                t: pal
+                                text: "+ " + I18n.tr("Add")
+                                onClicked: root.addDrizzleBar()
+                            }
+                            SButton {
+                                t: pal
+                                text: I18n.tr("Remove")
+                                visible: dPane.allBars.length > 1
+                                onClicked: root.removeDrizzleBar(dPane.curBar.id)
+                            }
+                        }
                     }
-                    readonly property real base: root.iconSize * 0.5
-                    readonly property var apps: root.items.filter(function (i) {
-                        return i.kind === "app" && !i.special;
-                    }).slice(0, 6)
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Enable this bar")
+                        SSwitch {
+                            t: pal
+                            checked: dPane.curBar.enabled !== false
+                            onToggled: v => root.updateDrizzleBar(dPane.curBar.id, { enabled: v })
+                        }
+                    }
+                    SRow {
+                        t: pal
+                        title: I18n.tr("App filter")
+                        subtitle: I18n.tr("Which apps appear on this bar")
+                        SSegmented {
+                            t: pal
+                            model: ["All", "Pinned", "Open", "Workspace"]
+                            segWidth: 74
+                            current: Math.max(0, ["all", "pinned-only", "open-only", "workspace-focused"].indexOf(dPane.curBar.filter))
+                            onPicked: i => root.updateDrizzleBar(dPane.curBar.id, { filter: ["all", "pinned-only", "open-only", "workspace-focused"][i] })
+                        }
+                    }
+                }
 
-                    Rectangle {
-                        id: pbar
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 10 + root.margin * 0.5
-                        width: prow.width + 16
-                        height: pv.base + 14
-                        radius: root.cornerRadius * 0.6
-                        color: root.dockDark ? Qt.rgba(0.10, 0.10, 0.11, root.glassOpacity)
-                                             : Qt.rgba(1, 1, 1, root.glassOpacity * 0.55)
-                        border.width: 1
-                        border.color: root.dockDark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0.45)
+                // ── Position, Alignment & Visibility ──
+                SLabel { t: pal; header: true; text: I18n.tr("Layout & Behavior") }
+                SCard {
+                    t: pal
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Position on screen")
+                        SSegmented {
+                            t: pal
+                            model: ["Bottom", "Top", "Left", "Right"]
+                            segWidth: 64
+                            current: Math.max(0, ["bottom", "top", "left", "right"].indexOf(dPane.curBar.position))
+                            onPicked: i => root.updateDrizzleBar(dPane.curBar.id, { position: ["bottom", "top", "left", "right"][i] })
+                        }
                     }
-                    Row {
-                        id: prow
-                        anchors.horizontalCenter: pbar.horizontalCenter
-                        anchors.bottom: pbar.bottom
-                        anchors.bottomMargin: 7
-                        spacing: root.spacing * 0.5
-                        Repeater {
-                            model: pv.apps
-                            delegate: Item {
-                                id: pi
-                                required property var modelData
-                                required property int index
-                                width: pv.base
-                                height: pv.base
-                                readonly property int mid: Math.min(2, pv.apps.length - 1)
-                                readonly property int d: Math.abs(index - mid)
-                                readonly property real f: d === 0 ? 1 : (d === 1 ? 0.5 : (d === 2 ? 0.12 : 0))
-                                Image {
-                                    id: pimg
-                                    anchors.fill: parent
-                                    visible: false
-                                    source: root.iconSrc(pi.modelData.icon)
-                                    sourceSize: Qt.size(96, 96)
-                                    fillMode: Image.PreserveAspectFit
-                                    smooth: true
-                                    mipmap: true
-                                }
-                                MultiEffect {
-                                    anchors.fill: pimg
-                                    source: pimg
-                                    saturation: root.iconTint ? -0.75 * root.iconTintStrength : 0.0
-                                    colorization: root.iconTint ? 1.0 * root.iconTintStrength : 0.0
-                                    brightness: root.iconTint ? 0.14 * root.iconTintStrength : 0.0
-                                    contrast: root.iconTint ? 0.04 * root.iconTintStrength : 0.0
-                                    colorizationColor: root.iconTintColor
-                                    transformOrigin: Item.Bottom
-                                    scale: root.magnificationEnabled ? 1 + (root.magnification - 1) * pi.f : 1
-                                    Behavior on scale { NumberAnimation { duration: 120 } }
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Alignment")
+                        SSegmented {
+                            t: pal
+                            model: ["Start", "Center", "End"]
+                            segWidth: 70
+                            current: Math.max(0, ["start", "center", "end"].indexOf(dPane.curBar.alignment))
+                            onPicked: i => root.updateDrizzleBar(dPane.curBar.id, { alignment: ["start", "center", "end"][i] })
+                        }
+                    }
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Visibility")
+                        subtitle: I18n.tr("Always show, auto-hide, or smart-hide on maximized windows")
+                        SSegmented {
+                            t: pal
+                            model: ["Always", "Auto-hide", "Smart"]
+                            segWidth: 74
+                            current: Math.max(0, ["always-show", "auto-hide", "smart-hide"].indexOf(dPane.curBar.visibility))
+                            onPicked: i => root.updateDrizzleBar(dPane.curBar.id, { visibility: ["always-show", "auto-hide", "smart-hide"][i] })
+                        }
+                    }
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Window grouping")
+                        subtitle: I18n.tr("Group multiple windows with a count badge or show each window separately")
+                        SSegmented {
+                            t: pal
+                            model: ["Badge", "Separate"]
+                            segWidth: 80
+                            current: Math.max(0, ["badge", "separate"].indexOf(dPane.curBar.window_grouping))
+                            onPicked: i => root.updateDrizzleBar(dPane.curBar.id, { window_grouping: ["badge", "separate"][i] })
+                        }
+                    }
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Badge colour")
+                        opacity: dPane.curBar.window_grouping === "badge" ? 1 : 0.45
+                        Row {
+                            spacing: 6
+                            Repeater {
+                                model: ["#ef4444", "#0a84ff", "#30d158", "#ff9f0a", "#bf5af2"]
+                                delegate: Rectangle {
+                                    required property string modelData
+                                    width: 18; height: 18; radius: 9
+                                    color: modelData
+                                    border.width: String(dPane.curBar.badge_color).toLowerCase() === modelData ? 2 : 1
+                                    border.color: String(dPane.curBar.badge_color).toLowerCase() === modelData ? pal.text : pal.cardBorder
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        enabled: dPane.curBar.window_grouping === "badge"
+                                        onClicked: root.updateDrizzleBar(dPane.curBar.id, { badge_color: parent.modelData })
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
+                // ── Appearance & Glass Icons ──
+                SLabel { t: pal; header: true; text: I18n.tr("Style & Glass Icons") }
                 SCard {
                     t: pal
                     SRow {
                         t: pal
-                        title: I18n.tr("Size")
-                        SSlider {
+                        title: I18n.tr("Dock style")
+                        subtitle: I18n.tr("Uses DewShell's native GLSL Liquid Glass or translucent Blur")
+                        SSegmented {
                             t: pal
-                            from: 32; to: 128; stepSize: 1
-                            value: root.iconSize
+                            model: ["Liquid Glass", "Blur"]
+                            segWidth: 96
+                            current: dPane.curBar.theme === "blur" ? 1 : 0
+                            onPicked: i => root.updateDrizzleBar(dPane.curBar.id, { theme: ["glass", "blur"][i] })
+                        }
+                    }
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Glass icon mode")
+                        subtitle: I18n.tr("Render app icons as frosted monochrome glass tiles")
+                        SSegmented {
+                            t: pal
+                            model: ["Off", "Normal", "Inverse"]
+                            segWidth: 74
+                            current: Math.max(0, ["off", "normal", "inverse"].indexOf(dPane.curBar.glass_icon_mode))
+                            onPicked: i => root.updateDrizzleBar(dPane.curBar.id, { glass_icon_mode: ["off", "normal", "inverse"][i] })
+                        }
+                    }
+                }
+
+                // ── Sizing & Magnification ──
+                SLabel { t: pal; header: true; text: I18n.tr("Size & Animation") }
+                SCard {
+                    t: pal
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Icon size") + " (" + Math.round(dPane.curBar.icon_size) + " px)"
+                        SSlider {
+                            t: pal; from: 24; to: 128; stepSize: 2
+                            value: dPane.curBar.icon_size
                             leftLabel: I18n.tr("Small"); rightLabel: I18n.tr("Large")
-                            resetValue: 52
-                            onMoved: v => root.iconSize = Math.round(v)
+                            resetValue: 48
+                            onMoved: v => root.updateDrizzleBar(dPane.curBar.id, { icon_size: Math.round(v) })
+                        }
+                    }
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Icon spacing") + " (" + Math.round(dPane.curBar.icon_spacing) + " px)"
+                        SSlider {
+                            t: pal; from: 0; to: 32; stepSize: 1
+                            value: dPane.curBar.icon_spacing
+                            leftLabel: I18n.tr("Tight"); rightLabel: I18n.tr("Loose")
+                            resetValue: 10
+                            onMoved: v => root.updateDrizzleBar(dPane.curBar.id, { icon_spacing: Math.round(v) })
+                        }
+                    }
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Edge margin") + " (" + Math.round(dPane.curBar.bottom_margin) + " px)"
+                        SSlider {
+                            t: pal; from: 0; to: 64; stepSize: 1
+                            value: dPane.curBar.bottom_margin
+                            leftLabel: I18n.tr("Flush"); rightLabel: I18n.tr("Floating")
+                            resetValue: 10
+                            onMoved: v => root.updateDrizzleBar(dPane.curBar.id, { bottom_margin: Math.round(v) })
                         }
                     }
                     SRow {
                         t: pal
                         title: I18n.tr("Magnification")
-                        subtitle: I18n.tr("Enlarge icons as the pointer moves over them")
                         SSwitch {
                             t: pal
-                            checked: root.magnificationEnabled
-                            onToggled: v => root.magnificationEnabled = v
+                            checked: !!dPane.curBar.magnification_enabled
+                            onToggled: v => root.updateDrizzleBar(dPane.curBar.id, { magnification_enabled: v })
                         }
                     }
                     SRow {
                         t: pal
-                        title: I18n.tr("Magnification amount")
-                        opacity: root.magnificationEnabled ? 1 : 0.45
+                        title: I18n.tr("Magnification scale") + " (" + dPane.curBar.magnification_scale.toFixed(2) + "x)"
+                        opacity: dPane.curBar.magnification_enabled ? 1 : 0.45
                         SSlider {
-                            t: pal
-                            enabled: root.magnificationEnabled
-                            from: 1.1; to: 2.5; stepSize: 0.05
-                            value: root.magnification
+                            t: pal; enabled: !!dPane.curBar.magnification_enabled
+                            from: 1.0; to: 2.5; stepSize: 0.05
+                            value: dPane.curBar.magnification_scale
                             leftLabel: I18n.tr("Min"); rightLabel: I18n.tr("Max")
-                            resetValue: 1.7
-                            onMoved: v => root.magnification = v
-                        }
-                    }
-                }
-
-                SLabel { t: pal; header: true; text: I18n.tr("Icon Tint") }
-                SCard {
-                    t: pal
-                    SRow {
-                        t: pal
-                        title: I18n.tr("Tint Dock icons")
-                        subtitle: I18n.tr("Re-colours every icon with one colour. Works with any icon pack.")
-                        SSwitch { t: pal; checked: root.iconTint; onToggled: v => root.iconTint = v }
-                    }
-                    SRow {
-                        t: pal
-                        title: I18n.tr("Colour")
-                        opacity: root.iconTint ? 1 : 0.45
-                        Row {
-                            spacing: 6
-                            Repeater {
-                                model: root.tintChoices
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    width: 18; height: 18; radius: 9
-                                    color: modelData.c
-                                    border.width: String(root.iconTintColor).toLowerCase() === modelData.c ? 2 : 1
-                                    border.color: String(root.iconTintColor).toLowerCase() === modelData.c ? pal.text : pal.cardBorder
-                                    MouseArea { anchors.fill: parent; enabled: root.iconTint; onClicked: root.iconTintColor = parent.modelData.c }
-                                }
-                            }
-                            Rectangle {
-                                width: 74; height: 22; radius: 6
-                                color: pal.ctrl
-                                border.width: 1
-                                border.color: pal.cardBorder
-                                TextInput {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 7; anchors.rightMargin: 7
-                                    verticalAlignment: TextInput.AlignVCenter
-                                    clip: true
-                                    selectByMouse: true
-                                    enabled: root.iconTint
-                                    maximumLength: 7
-                                    color: pal.text
-                                    selectionColor: pal.accent
-                                    font.family: root.fontForWeight(Font.Normal, pal.fam)
-                                    font.pixelSize: 12
-                                    text: root.iconTintColor
-                                    onEditingFinished: { if (/^#[0-9a-fA-F]{6}$/.test(text)) root.iconTintColor = text.toLowerCase(); else text = root.iconTintColor; }
-                                }
-                            }
+                            resetValue: 1.55
+                            onMoved: v => root.updateDrizzleBar(dPane.curBar.id, { magnification_scale: Math.round(v * 100) / 100 })
                         }
                     }
                     SRow {
                         t: pal
-                        title: I18n.tr("Strength")
-                        subtitle: I18n.tr("Lower values keep some of the original icon colours")
-                        opacity: root.iconTint ? 1 : 0.45
+                        title: I18n.tr("Magnification radius") + " (" + Math.round(dPane.curBar.magnification_radius) + " px)"
+                        opacity: dPane.curBar.magnification_enabled ? 1 : 0.45
                         SSlider {
+                            t: pal; enabled: !!dPane.curBar.magnification_enabled
+                            from: 30; to: 220; stepSize: 4
+                            value: dPane.curBar.magnification_radius
+                            leftLabel: I18n.tr("Narrow"); rightLabel: I18n.tr("Wide")
+                            resetValue: 88
+                            onMoved: v => root.updateDrizzleBar(dPane.curBar.id, { magnification_radius: Math.round(v) })
+                        }
+                    }
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Bounce on launch")
+                        SSwitch {
                             t: pal
-                            enabled: root.iconTint
-                            from: 0.1; to: 1.0; stepSize: 0.05
-                            value: root.iconTintStrength
-                            leftLabel: I18n.tr("Subtle"); rightLabel: I18n.tr("Full")
+                            checked: !!dPane.curBar.bounce_enabled
+                            onToggled: v => root.updateDrizzleBar(dPane.curBar.id, { bounce_enabled: v })
+                        }
+                    }
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Drag to reorder pinned apps")
+                        SSwitch {
+                            t: pal
+                            checked: !!dPane.curBar.drag_reorder_enabled
+                            onToggled: v => root.updateDrizzleBar(dPane.curBar.id, { drag_reorder_enabled: v })
+                        }
+                    }
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Animation speed") + " (" + dPane.curBar.animation_speed.toFixed(2) + "x)"
+                        SSlider {
+                            t: pal; from: 0.25; to: 3.0; stepSize: 0.05
+                            value: dPane.curBar.animation_speed
+                            leftLabel: I18n.tr("Slow"); rightLabel: I18n.tr("Fast")
                             resetValue: 1.0
-                            onMoved: v => root.iconTintStrength = Math.round(v * 100) / 100
+                            onMoved: v => root.updateDrizzleBar(dPane.curBar.id, { animation_speed: Math.round(v * 100) / 100 })
                         }
                     }
                 }
 
+                // ── Applets ──
+                SLabel { t: pal; header: true; text: I18n.tr("Dock Applets") }
+                SCard {
+                    t: pal
+                    SRow {
+                        t: pal; title: I18n.tr("App Launcher")
+                        SSwitch {
+                            t: pal
+                            checked: (dPane.curBar.applets || []).indexOf("app-launcher") >= 0
+                            onToggled: v => {
+                                var list = (dPane.curBar.applets || []).filter(function(a) { return a !== "app-launcher"; });
+                                if (v) list.push("app-launcher");
+                                root.updateDrizzleBar(dPane.curBar.id, { applets: list });
+                            }
+                        }
+                    }
+                    SRow {
+                        t: pal; title: I18n.tr("System Monitor")
+                        SSwitch {
+                            t: pal
+                            checked: (dPane.curBar.applets || []).indexOf("system-monitor") >= 0
+                            onToggled: v => {
+                                var list = (dPane.curBar.applets || []).filter(function(a) { return a !== "system-monitor"; });
+                                if (v) list.push("system-monitor");
+                                root.updateDrizzleBar(dPane.curBar.id, { applets: list });
+                            }
+                        }
+                    }
+                    SRow {
+                        t: pal; title: I18n.tr("Clock")
+                        SSwitch {
+                            t: pal
+                            checked: (dPane.curBar.applets || []).indexOf("clock") >= 0
+                            onToggled: v => {
+                                var list = (dPane.curBar.applets || []).filter(function(a) { return a !== "clock"; });
+                                if (v) list.push("clock");
+                                root.updateDrizzleBar(dPane.curBar.id, { applets: list });
+                            }
+                        }
+                    }
+                }
+
+                // ── Low-RAM Mode ──
+                SLabel { t: pal; header: true; text: I18n.tr("Low-RAM Mode") }
                 SCard {
                     t: pal
                     SRow {
                         t: pal
-                        title: I18n.tr("Icon spacing")
-                        SSlider {
+                        title: I18n.tr("Enable Low-RAM Mode")
+                        subtitle: I18n.tr("Reduces memory and GPU usage; fine-tune what stays enabled below")
+                        SSwitch {
                             t: pal
-                            from: 0; to: 20; stepSize: 1
-                            value: root.spacing
-                            leftLabel: I18n.tr("Tight"); rightLabel: I18n.tr("Loose")
-                            resetValue: 6
-                            onMoved: v => root.spacing = Math.round(v)
+                            checked: dPane.isLowRam
+                            onToggled: v => root.updateDrizzleRoot({ low_ram_mode: v })
                         }
                     }
                     SRow {
-                        t: pal
-                        title: I18n.tr("Distance from screen edge")
-                        SSlider {
-                            t: pal
-                            from: 0; to: 40; stepSize: 1
-                            value: root.margin
-                            leftLabel: I18n.tr("Flush"); rightLabel: I18n.tr("Floating")
-                            resetValue: 6
-                            onMoved: v => root.margin = Math.round(v)
-                        }
+                        t: pal; title: I18n.tr("Keep animations")
+                        opacity: dPane.isLowRam ? 1 : 0.45
+                        SSwitch { t: pal; enabled: dPane.isLowRam; checked: !!dPane.lro.animations; onToggled: v => root.updateDrizzleRoot({ low_ram_options: { animations: v } }) }
                     }
                     SRow {
-                        t: pal
-                        title: I18n.tr("Corner radius")
-                        SSlider {
-                            t: pal
-                            from: 0; to: 32; stepSize: 1
-                            value: root.cornerRadius
-                            leftLabel: I18n.tr("Square"); rightLabel: I18n.tr("Round")
-                            resetValue: 18
-                            onMoved: v => root.cornerRadius = Math.round(v)
-                        }
+                        t: pal; title: I18n.tr("Keep tooltips")
+                        opacity: dPane.isLowRam ? 1 : 0.45
+                        SSwitch { t: pal; enabled: dPane.isLowRam; checked: !!dPane.lro.tooltips; onToggled: v => root.updateDrizzleRoot({ low_ram_options: { tooltips: v } }) }
+                    }
+                    SRow {
+                        t: pal; title: I18n.tr("Keep applets")
+                        opacity: dPane.isLowRam ? 1 : 0.45
+                        SSwitch { t: pal; enabled: dPane.isLowRam; checked: !!dPane.lro.applets; onToggled: v => root.updateDrizzleRoot({ low_ram_options: { applets: v } }) }
+                    }
+                    SRow {
+                        t: pal; title: I18n.tr("Keep high-res icons")
+                        opacity: dPane.isLowRam ? 1 : 0.45
+                        SSwitch { t: pal; enabled: dPane.isLowRam; checked: !!dPane.lro.high_res_icons; onToggled: v => root.updateDrizzleRoot({ low_ram_options: { high_res_icons: v } }) }
+                    }
+                    SRow {
+                        t: pal; title: I18n.tr("Keep GPU glass")
+                        opacity: dPane.isLowRam ? 1 : 0.45
+                        SSwitch { t: pal; enabled: dPane.isLowRam; checked: !!dPane.lro.gpu_glass; onToggled: v => root.updateDrizzleRoot({ low_ram_options: { gpu_glass: v } }) }
                     }
                 }
-                SLabel { t: pal; text: I18n.tr("Changes apply to the Dock immediately.") }
+                SLabel { t: pal; text: I18n.tr("Saved to ~/.config/drizzle/config.toml and applied immediately.") }
             }
         }
 
@@ -2646,42 +2782,11 @@ Scope {
             }
         }
 
-        // ── Behavior ──
+        // ── Behavior (Display & Capture) ──
         Component {
             id: paneBehavior
             Column {
                 spacing: 10
-
-                SCard {
-                    t: pal
-                    SRow {
-                        t: pal
-                        title: I18n.tr("Automatically hide and show the Dock")
-                        subtitle: root.hideMode === "smart" ? I18n.tr("Hides only while a tiled window needs the space")
-                                : (root.hideMode === "always" ? "Always hidden until the pointer touches the screen edge"
-                                                              : I18n.tr("Always visible and reserves screen space"))
-                        SSegmented {
-                            t: pal
-                            model: ["Smart", "Always", "Never"]
-                            segWidth: 64
-                            current: root.hideMode === "smart" ? 0 : (root.hideMode === "always" ? 1 : 2)
-                            onPicked: i => root.hideMode = ["smart", "always", "never"][i]
-                        }
-                    }
-                    SRow {
-                        t: pal
-                        visible: root.hideMode !== "never"
-                        title: I18n.tr("Hide delay")
-                        SSlider {
-                            t: pal
-                            from: 0; to: 1500; stepSize: 50
-                            value: root.hideDelay
-                            leftLabel: I18n.tr("Instant"); rightLabel: "1.5 s"
-                            resetValue: 450
-                            onMoved: v => root.hideDelay = Math.round(v)
-                        }
-                    }
-                }
 
                 SCard {
                     t: pal
@@ -2699,43 +2804,11 @@ Scope {
                             }
                         }
                     }
-                }
-
-                SCard {
-                    t: pal
-                    SRow {
-                        t: pal
-                        title: I18n.tr("Show labels")
-                        subtitle: I18n.tr("Display an app's name when you hover its icon")
-                        SSwitch { t: pal; checked: root.showLabels; onToggled: v => root.showLabels = v }
-                    }
-                    SRow {
-                        t: pal
-                        title: I18n.tr("Show window previews")
-                        subtitle: I18n.tr("Open windows appear as live previews next to the Trash, each with its app's icon")
-                        SSwitch { t: pal; checked: root.showThumbs; onToggled: v => root.showThumbs = v }
-                    }
                     SRow {
                         t: pal
                         title: I18n.tr("Live window capture")
-                        subtitle: I18n.tr("Capture open windows for the previews. Turn off and the previews show the app icon instead (Liquid Glass is not affected)")
+                        subtitle: I18n.tr("Capture open windows for live previews and Liquid Glass")
                         SSwitch { t: pal; checked: root.windowCapture; onToggled: v => root.windowCapture = v }
-                    }
-                    SRow {
-                        t: pal
-                        title: I18n.tr("Show indicators for open applications")
-                        SSwitch { t: pal; checked: root.showIndicators; onToggled: v => root.showIndicators = v }
-                    }
-                    SRow {
-                        t: pal
-                        title: I18n.tr("Animate opening applications")
-                        subtitle: I18n.tr("Icons bounce while an app is launching")
-                        SSwitch { t: pal; checked: root.bounceOnLaunch; onToggled: v => root.bounceOnLaunch = v }
-                    }
-                    SRow {
-                        t: pal
-                        title: I18n.tr("Show Trash in the Dock")
-                        SSwitch { t: pal; checked: root.showTrash; onToggled: v => root.showTrash = v }
                     }
                 }
             }
@@ -2747,45 +2820,63 @@ Scope {
             Column {
                 id: appsCol
                 spacing: 10
-                readonly property int pinCount: root.items.filter(function (i) {
-                    return i.kind === "app" && i.pinned && !i.special;
-                }).length
+                readonly property var curBar: root.activeBarConfig()
+                readonly property var pinnedList: {
+                    var _ = root.drizzleRev;
+                    if (curBar && Array.isArray(curBar.pinned_apps) && curBar.pinned_apps.length > 0) return curBar.pinned_apps;
+                    return (root.drizzleConfig && Array.isArray(root.drizzleConfig.pinned_apps)) ? root.drizzleConfig.pinned_apps : [];
+                }
 
                 SLabel { t: pal; header: true; text: I18n.tr("Kept in Dock") }
                 SCard {
                     t: pal
                     SRow {
                         t: pal
-                        visible: appsCol.pinCount === 0
+                        visible: appsCol.pinnedList.length === 0
                         title: I18n.tr("No apps are kept in the Dock")
                         subtitle: I18n.tr("Right-click a running app and choose Keep in Dock.")
                     }
                     Repeater {
-                        model: root.items
+                        model: appsCol.pinnedList
                         delegate: SRow {
                             id: appRow
-                            required property var modelData
+                            required property string modelData
+                            readonly property var entry: {
+                                var clean = String(modelData).replace(/\.desktop$/i, "");
+                                var e = null;
+                                try { e = DesktopEntries.byId(clean); } catch (ex) {}
+                                if (!e && DesktopEntries.heuristicLookup) {
+                                    try { e = DesktopEntries.heuristicLookup(clean); } catch (ex2) {}
+                                }
+                                return e;
+                            }
                             t: pal
-                            visible: modelData.kind === "app" && modelData.pinned === true && !modelData.special
-                            title: modelData.name || ""
-                            iconSource: modelData.icon ? root.iconSrc(modelData.icon) : ""
+                            title: entry ? entry.name : String(modelData)
+                            iconSource: root.iconSrc(entry ? entry.icon : String(modelData))
                             SButton {
                                 t: pal
                                 text: I18n.tr("Remove")
-                                onClicked: root.togglePin(appRow.modelData)
+                                onClicked: {
+                                    var next = appsCol.pinnedList.filter(function(p) { return p !== appRow.modelData; });
+                                    root.updateDrizzleBar(appsCol.curBar.id, { pinned_apps: next });
+                                }
                             }
                         }
                     }
                 }
-                SLabel { t: pal; text: I18n.tr("Drag icons in the Dock to reorder them. Pins are saved to ~/.config/dewdock/pinned.json.") }
+                SLabel { t: pal; text: I18n.tr("Drag icons in the Dock to reorder them. Pins are saved to ~/.config/drizzle/config.toml.") }
 
                 SCard {
                     t: pal
                     SRow {
                         t: pal
-                        title: I18n.tr("Reset Dock Items")
-                        subtitle: I18n.tr("Go back to the default set of apps")
-                        SButton { t: pal; text: I18n.tr("Reset"); onClicked: root.resetPins() }
+                        title: I18n.tr("Clear Pinned Apps")
+                        subtitle: I18n.tr("Remove all pinned apps from the selected bar")
+                        SButton {
+                            t: pal
+                            text: I18n.tr("Clear")
+                            onClicked: root.updateDrizzleBar(appsCol.curBar.id, { pinned_apps: [] })
+                        }
                     }
                 }
             }
@@ -4641,6 +4732,122 @@ Scope {
     }
     Timer { id: saveTimer; interval: 400; onTriggered: root.saveSettings() }
 
+    // ── Drizzle Dock Config (~/.config/drizzle/config.toml) ──
+    readonly property string drizzleConfigDir: Quickshell.env("HOME") + "/.config/drizzle"
+    readonly property string drizzleConfigPath: drizzleConfigDir + "/config.toml"
+    property var drizzleConfig: DC.defaultConfig()
+    property int drizzleRev: 0
+    property int selectedBarIdx: 0
+
+    function activeBarConfig() {
+        var _ = drizzleRev;
+        var bars = DC.effectiveBars(drizzleConfig);
+        var idx = Math.max(0, Math.min(selectedBarIdx, bars.length - 1));
+        return bars[idx];
+    }
+
+    function commitDrizzleConfig(nextCfg) {
+        drizzleConfig = nextCfg;
+        drizzleRev++;
+        var bars = DC.effectiveBars(nextCfg);
+        for (var i = 0; i < bars.length; i++) {
+            if (bars[i].enabled && bars[i].theme === "glass") {
+                root.startGlass();
+                break;
+            }
+        }
+        drizzleSaveTimer.restart();
+    }
+
+    function updateDrizzleRoot(patch) {
+        var c = DC.cloneObj(drizzleConfig || DC.defaultConfig());
+        for (var k in patch) {
+            if (k === "low_ram_options") {
+                c.low_ram_options = Object.assign({}, c.low_ram_options || DC.defaultLowRamOptions(), patch[k]);
+            } else {
+                c[k] = patch[k];
+            }
+        }
+        commitDrizzleConfig(c);
+    }
+
+    function updateDrizzleBar(barId, patch) {
+        var c = DC.cloneObj(drizzleConfig || DC.defaultConfig());
+        if (!Array.isArray(c.bars) || c.bars.length === 0) {
+            c.bars = [DC.primaryAsBar(c)];
+        }
+        var updatedPrimary = false;
+        for (var i = 0; i < c.bars.length; i++) {
+            if (c.bars[i].id === barId) {
+                for (var k in patch) c.bars[i][k] = patch[k];
+                if (i === 0) updatedPrimary = true;
+                break;
+            }
+        }
+        if (updatedPrimary) {
+            for (var pk in patch) {
+                if (pk === "filter") c.bar_filter = patch[pk];
+                else if (pk !== "id" && pk !== "name" && pk !== "enabled" && c[pk] !== undefined) {
+                    c[pk] = patch[pk];
+                }
+            }
+        }
+        commitDrizzleConfig(c);
+    }
+
+    function addDrizzleBar() {
+        var c = DC.cloneObj(drizzleConfig || DC.defaultConfig());
+        if (!Array.isArray(c.bars) || c.bars.length === 0) {
+            c.bars = [DC.primaryAsBar(c)];
+        }
+        var n = c.bars.length + 1;
+        var b = DC.defaultBar("bar-" + n, "Bar " + n);
+        b.position = "left";
+        c.bars.push(b);
+        selectedBarIdx = c.bars.length - 1;
+        commitDrizzleConfig(c);
+    }
+
+    function removeDrizzleBar(barId) {
+        var c = DC.cloneObj(drizzleConfig || DC.defaultConfig());
+        if (!Array.isArray(c.bars) || c.bars.length <= 1) return;
+        c.bars = c.bars.filter(function(b) { return b.id !== barId; });
+        if (selectedBarIdx >= c.bars.length) selectedBarIdx = Math.max(0, c.bars.length - 1);
+        commitDrizzleConfig(c);
+    }
+
+    function saveDrizzleConfigNow() {
+        var tomlText = DC.serializeToml(drizzleConfig);
+        Quickshell.execDetached(["sh", "-c",
+            "mkdir -p \"$1\" && printf '%s' \"$2\" > \"$3\"",
+            "sh", drizzleConfigDir, tomlText, drizzleConfigPath]);
+    }
+
+    FileView {
+        id: drizzleStore
+        path: root.drizzleConfigPath
+        printErrors: false
+        onLoaded: {
+            try {
+                root.drizzleConfig = DC.parseToml(text());
+                root.drizzleRev++;
+                var bars = DC.effectiveBars(root.drizzleConfig);
+                for (var i = 0; i < bars.length; i++) {
+                    if (bars[i].enabled && bars[i].theme === "glass") {
+                        root.startGlass();
+                        break;
+                    }
+                }
+            } catch (err) { }
+        }
+        onLoadFailed: {
+            root.drizzleConfig = DC.defaultConfig();
+            root.drizzleRev++;
+            root.startGlass();
+        }
+    }
+    Timer { id: drizzleSaveTimer; interval: 350; onTriggered: root.saveDrizzleConfigNow() }
+
     // DewShell's own windows (About This Linux, Settings, Finder, Photos ...) all have the app id "org.quickshell":
     // they show the DewShell logo and name instead of a generic icon
     readonly property string appsIconPath: decodeURIComponent(String(Qt.resolvedUrl("assets/apps-dock.svg")).replace(/^file:\/\//, ""))
@@ -5255,1398 +5462,12 @@ Scope {
     Timer { id: pruneTimer; interval: 8200; onTriggered: root.rebuild() }
 
     // ───────────── UI ─────────────
-    Variants {
-        model: (root.settingsReady && root.dockEnabled) ? Quickshell.screens : []
-
-        PanelWindow {
-            id: win
-            required property var modelData
-            screen: modelData
-            visible: root.monitor === "" || modelData.name === root.monitor
-
-            anchors { left: true; right: true; bottom: true }
-            implicitHeight: root.windowHeight
-            color: "transparent"
-
-            exclusionMode: ExclusionMode.Normal
-            exclusiveZone: root.hideMode === "never" ? root.bgHeight + root.margin : 0
-
-            WlrLayershell.namespace: "dewdock"
-            WlrLayershell.layer: WlrLayer.Top
-
-            mask: Region { item: maskItem }
-
-            // the lifted item lives in its own full-screen, click-through overlay so it can go anywhere on the screen
-            // (the Dock's own surface only covers the bottom of the screen — it used to be cut off half way up)
-            PanelWindow {
-                id: tearWin
-                screen: win.modelData
-                visible: ui.tearing || tearLaunch.running || tearHome.running || ghostFade.running || oldOut.running
-                anchors { left: true; right: true; top: true; bottom: true }
-                exclusionMode: ExclusionMode.Ignore
-                color: "transparent"
-                mask: Region {}
-                WlrLayershell.namespace: "dewdock-drag"
-                WlrLayershell.layer: WlrLayer.Overlay
-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-                // the window where it WAS: a still copy that takes its place the instant the real window jumps to the
-                // pointer, then fades and sinks away — so the old spot never just blinks empty
-                Item {
-                    id: oldSnap
-                    property bool shown: false
-                    visible: shown && opacity > 0.01
-                    opacity: 0
-                    transformOrigin: Item.Center
-                    RectangularShadow { anchors.fill: parent; radius: 10; blur: 30; offset.y: 8; color: Qt.rgba(0, 0, 0, 0.30) }
-                    Rectangle { anchors.fill: parent; radius: 10; color: Qt.rgba(0.09, 0.08, 0.09, 0.88) }
-                    ScreencopyView {
-                        id: oldSv
-                        anchors.fill: parent
-                        live: false
-                        layer.enabled: true
-                        layer.effect: MultiEffect { maskEnabled: true; maskSource: oldMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
-                    }
-                    Item { id: oldMask; anchors.fill: parent; visible: false; layer.enabled: true; Rectangle { anchors.fill: parent; radius: 10; color: "black" } }
-                    ParallelAnimation {
-                        id: oldOut
-                        NumberAnimation { target: oldSnap; property: "opacity"; from: 1; to: 0; duration: 340; easing.type: Easing.OutCubic }
-                        NumberAnimation { target: oldSnap; property: "scale"; from: 1; to: 0.94; duration: 420; easing.type: Easing.OutQuint }
-                        onFinished: { oldSnap.shown = false; oldSv.captureSource = null; }
-                    }
-                }
-                Item {
-                    id: tearGhost
-                    property real zoom: 1
-                    property real wob: 0
-                    readonly property bool isWin: ui.tearItem !== null && ui.tearItem.kind === "win"
-                    // a window preview is picked up like the window itself: the higher it's pulled out of the Dock the
-                    // closer it gets to the window's real size, held near its title bar (no wiggle — it's a window)
-                    readonly property real liftRaw: isWin ? Math.max(0, Math.min(1, (ui.activeTop - ui.tearY) / 240)) : 0
-                    property real lift: 1 - Math.pow(1 - liftRaw, 3)
-                    Behavior on lift { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                    readonly property real thumbW: 170
-                    readonly property real liftW: thumbW + (ui.tearW - thumbW) * lift
-                    readonly property real grabFy: 0.5 + (0.035 - 0.5) * lift
-                    readonly property real offY: tearWin.height - win.height   // Dock surface → screen coordinates
-                    visible: opacity > 0.01
-                    width: isWin ? liftW : root.iconSize * 1.12
-                    height: isWin ? liftW * ui.tearH / ui.tearW : width
-                    x: ui.tearX - width / 2
-                    y: offY + ui.tearY - height * (isWin ? grabFy : 0.5)
-                    scale: zoom
-                    rotation: isWin ? 0 : wob
-                    Image {
-                        visible: !tearGhost.isWin
-                        anchors.fill: parent
-                        source: ui.tearSrc
-                        sourceSize: Qt.size(256, 256)
-                        smooth: true; mipmap: true
-                    }
-                    RectangularShadow {
-                        visible: tearGhost.isWin
-                        anchors.fill: parent; radius: 10
-                        offset.y: 6 + 14 * tearGhost.lift; blur: 18 + 32 * tearGhost.lift; spread: 0
-                        color: Qt.rgba(0, 0, 0, 0.30 + 0.15 * tearGhost.lift)
-                    }
-                    // translucent windows (terminals) get Hyprland's blur behind them; the lifted copy can't, so it gets a
-                    // dark backing instead — otherwise it reads as a faint see-through ghost, not the window
-                    Rectangle {
-                        visible: tearGhost.isWin
-                        anchors.fill: parent; radius: 10
-                        color: Qt.rgba(0.09, 0.08, 0.09, 0.88)
-                    }
-                    SafeCapture {
-                        id: gsv
-                        visible: tearGhost.isWin
-                        anchors.fill: parent
-                        want: (tearGhost.isWin && tearWin.visible && ui.tearItem && ui.tearItem.tl) ? ui.tearItem.tl : null
-                        wantLive: tearGhost.isWin && tearWin.visible && tearGhost.visible
-                        layer.enabled: true
-                        layer.effect: MultiEffect { maskEnabled: true; maskSource: gsvMask; maskThresholdMin: 0.5; maskSpreadAtMin: 1.0 }
-                    }
-                    Item { id: gsvMask; anchors.fill: parent; visible: false; layer.enabled: true; Rectangle { anchors.fill: parent; radius: 10; color: "black" } }
-                    Rectangle {
-                        visible: tearGhost.isWin
-                        anchors.fill: parent; radius: 10; color: "transparent"
-                        border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.25)
-                    }
-                    // light wiggle while held
-                    SequentialAnimation on wob {
-                        running: ui.tearing
-                        loops: Animation.Infinite
-                        NumberAnimation { to: 2.5; duration: 90; easing.type: Easing.InOutSine }
-                        NumberAnimation { to: -2.5; duration: 180; easing.type: Easing.InOutSine }
-                        NumberAnimation { to: 0; duration: 90; easing.type: Easing.InOutSine }
-                    }
-                }
-            }
-
-            Item {
-                id: ui
-                anchors.fill: parent
-
-                // Is the screen point (sx, sy) over this Dock's Trash cell? (the Dock's surface only covers the bottom of the screen,
-                // so the point is turned into this surface's own coordinates first)
-                function trashHit(sx, sy) {
-                    if (!root.showTrash || tucked) return false;
-                    var ly = sy - (win.modelData.height - win.height);
-                    for (var i = 0; i < rep.count; i++) {
-                        var c = rep.itemAt(i);
-                        if (!c || !c.modelData || c.modelData.special !== "trash") continue;
-                        var p = c.mapToItem(ui, 0, 0), pad = 18;
-                        return sx >= p.x - pad && sx <= p.x + c.width + pad && ly >= p.y - 44 && ly <= p.y + c.height + pad;
-                    }
-                    return false;
-                }
-                property int trashKick: 0
-                property int trashEmptyKick: 0
-                property bool trashArmed: false
-                function dragReveal(on) {
-                    if (on) { hideTimer.stop(); revealed = true; }
-                    else hideTimer.restart();
-                }
-                function trashCenter() {
-                    for (var i = 0; i < rep.count; i++) {
-                        var c = rep.itemAt(i);
-                        if (!c || !c.modelData || c.modelData.special !== "trash") continue;
-                        var p = c.mapToItem(ui, c.width / 2, c.height / 2);
-                        return Qt.point(p.x, p.y + (win.modelData.height - win.height));
-                    }
-                    return null;
-                }
-                Component.onCompleted: { var m = root.trashProbes; m[win.modelData.name] = ui; root.trashProbes = m; }
-                Component.onDestruction: { var m = root.trashProbes; delete m[win.modelData.name]; root.trashProbes = m; }
-
-                // pointer x, followed EXACTLY (no animation). This used to ease over 55 ms, restarted on every pointer event: moving
-                // the mouse quickly left the magnification a few frames behind the pointer, worse with many icons
-                property real mx: 0
-                // raw pointer x as the events arrive; ui.mx (which every cell's scale is bound to) takes it once per FRAME. A 1000 Hz mouse
-                // used to re-evaluate every cell's bindings + the Row layout hundreds of times a second, more with more pinned apps.
-                property real rawMx: 0
-                FrameAnimation {
-                    running: hh.hovered && !ui.dragging
-                    onTriggered: if (ui.mx !== ui.rawMx && (!ui.menuOpen || hh.point.position.y > ui.activeTop)) ui.mx = ui.rawMx
-                }
-                property bool revealed: false
-                property var menuItem: null
-                property var menuModel: []
-                property string armed: ""            // label of a confirm-type entry that was clicked once (e.g. Empty Trash)
-                property real menuTailX: -1
-                function updateMenuTail() {
-                    if (!menuOpen) return;
-                    var w = menuW;
-                    var idealX = menuCx - w / 2;
-                    var clampedX = Math.max(8, Math.min(ui.width - w - 8, idealX));
-                    menuTailX = Math.round(menuCx - clampedX);
-                }
-                onMenuItemChanged: {
-                    armed = "";
-                    if (menuItem === null) {
-                        menuCell = null;
-                        menuIconTop = -1;
-                        menuTailX = -1;
-                    } else {
-                        updateMenuTail();
-                    }
-                }
-                // the cell the right-click menu belongs to: while the menu is open it follows that icon (its centre and its top edge), the
-                // way the hover label does, as the icons magnify and the Dock widens / narrows
-                property Item menuCell: null
-                property real menuIconTop: -1
-                function syncMenu() {
-                    var c = menuCell;
-                    if (!c || !c.iconImg) return;
-                    var p = c.mapToItem(ui, c.width / 2, 0);
-                    if (Math.abs(p.x - menuCx) > 0.05) menuCx = p.x;
-                    var t = c.iconImg.mapToItem(ui, 0, 0).y;
-                    if (Math.abs(t - menuIconTop) > 0.05) menuIconTop = t;
-                    if (menuTailX < 0) updateMenuTail();
-                }
-                FrameAnimation { running: ui.menuOpen && ui.menuCell !== null; onTriggered: ui.syncMenu() }
-                property real menuCx: 0
-                // the menu is as wide as its longest entry (measured here whenever a menu is built)
-                property real menuTextW: 0
-                readonly property real menuW: Math.max(Math.round(168 * root.labelK), Math.min(Math.round(360 * root.labelK), Math.ceil(menuTextW) + Math.round(38 * root.labelK)))
-                TextMetrics {
-                    id: menuTm
-                    font.pixelSize: Math.max(9, Math.round(13 * root.labelK))
-                    font.family: root.fontForWeight(Font.Normal, root.fontFamily)
-                }
-                function measureMenu() {
-                    var w = 0;
-                    for (var i = 0; i < menuModel.length; i++) {
-                        var e = menuModel[i];
-                        if (e.kind === "sep") continue;
-                        menuTm.text = I18n.tr(e.label);
-                        w = Math.max(w, menuTm.advanceWidth);
-                        if (e.confirm === true) { menuTm.text = I18n.tr("Click again to confirm"); w = Math.max(w, menuTm.advanceWidth); }
-                    }
-                    menuTextW = w;
-                }
-                onMenuModelChanged: {
-                    measureMenu();
-                    updateMenuTail();
-                }
-                readonly property bool menuOpen: menuItem !== null
-                readonly property bool wantsHide: root.hideMode === "always"
-                    || (root.hideMode === "smart" && root.busyMonitors[win.modelData.name] === true)
-                property bool dragging: false
-                property int dragIndex: -1
-                property int dragTarget: -1
-                property string dragKey: ""
-                property bool dragTail: false          // "Apps" is being dragged out of its default spot (everything between shifts, separators included)
-                property real dragPressX: 0
-                property real dragDelta: 0
-                property real dragShiftW: 0
-                property bool justDragged: false
-                // tear-off: an icon dragged up out of the Dock follows the pointer (wiggling); dropped over the desktop it
-                // zooms up and fades while the app opens / comes to the front, dropped back on the Dock it flies home
-                property bool tearing: false
-                property var tearItem: null
-                property string tearSrc: ""
-                property real tearX: 0
-                property real tearY: 0
-                property real tearHomeX: 0
-                property real tearHomeY: 0
-                // window being dragged: its real size (capped) and Hyprland address
-                property real tearW: 900
-                property real tearH: 600
-                property string tearAddr: ""
-                // the real window: once its preview (pulled out of the Dock) has grown to the window's size, the real window
-                // takes over under the pointer and follows it (like Super + drag) until the button is let go; a still copy
-                // fades away where it used to be
-                property bool following: false
-                property bool oldVisible: false
-                NumberAnimation { id: ghostFade; target: tearGhost; property: "opacity"; to: 0; duration: 180; easing.type: Easing.OutCubic }
-                onTearXChanged: if (following) Qt.callLater(moveReal)
-                onTearYChanged: {
-                    if (following) Qt.callLater(moveReal);
-                    else if (tearing && tearAddr && tearGhost.liftRaw >= 1) handoff();
-                }
-                function wsel() { return 'window = "address:' + tearAddr + '"'; }
-                function realPos() {
-                    return { x: Math.round(win.modelData.x + tearX - tearW / 2),
-                             y: Math.round(win.modelData.y + tearGhost.offY + tearY - tearH * 0.035) };
-                }
-                function moveReal() {
-                    // Niri / lniri does not expose arbitrary exact-pixel window move via IPC
-                }
-                function handoff() {
-                    if (following || !tearAddr) return;
-                    following = true;
-                    var mon = (root.hub && root.hub.comp) ? root.hub.comp.monitorForScreen(win.modelData) : null;
-                    var ws = (mon && mon.activeWorkspace) ? String(mon.activeWorkspace.name) : "";
-                    var nid = String(tearAddr).replace(/^0x/, "");
-                    Quickshell.execDetached(["sh", "-c",
-                        "niri msg action focus-window --id \"$1\"" + (ws ? " && niri msg action move-window-to-workspace \"$2\"" : "") + " && niri msg action move-window-to-floating",
-                        "sh", nid, ws]);
-                    if (tearItem && tearItem.tl) tearItem.tl.activate();
-                    if (oldVisible) { oldSnap.scale = 1; oldSnap.opacity = 1; oldSnap.shown = true; oldOut.restart(); }
-                    // the real window appears exactly where its preview is, the preview fades off it
-                    ghostFade.restart();
-                }
-                function finishFollow() {
-                    following = false;
-                    tearing = false;
-                    tearAddr = "";
-                    if (!ghostFade.running) tearItem = null;
-                    else ghostFade.finished.connect(function () { if (!ui.tearing) ui.tearItem = null; });
-                }
-                function clientOf(tl) {
-                    if (!root.hub || !root.hub.comp) return null;
-                    var cl = root.hub.comp.glassClients || [];
-                    for (var j = 0; j < cl.length; j++) {
-                        if (root.hub.comp.toplevelFor(cl[j].address) === tl) return { address: cl[j].address, lastIpcObject: cl[j] };
-                    }
-                    return null;
-                }
-                function beginTear(item, src, homeX, homeY) {
-                    if (dragging) { dragTarget = dragIndex; endDrag(); }
-                    menuItem = null;
-                    tearItem = item; tearSrc = src; tearHomeX = homeX; tearHomeY = homeY;
-                    tearGhost.opacity = 1; tearGhost.zoom = 1;
-                    following = false; ghostFade.stop();
-                    tearAddr = "";
-                    if (item.kind === "win") {
-                        var h = clientOf(item.tl), o = h ? h.lastIpcObject : null;
-                        tearAddr = h ? String(h.address) : "";
-                        var sw = win.modelData.width, sh = win.modelData.height;
-                        var w = (o && o.size) ? o.size[0] : (gsv.implicitWidth || 900);
-                        var hh = (o && o.size) ? o.size[1] : (gsv.implicitHeight || 600);
-                        // a fullscreen / huge window comes off as a comfortable floating size, like macOS restoring it
-                        var k = Math.min(1, (sw * 0.78) / w, (sh * 0.78) / hh);
-                        tearW = Math.round(w * k); tearH = Math.round(hh * k);
-                        // where it is now: if that's on screen here, a still copy will stand in for it at the hand-off
-                        var mon0 = (root.hub && root.hub.comp) ? root.hub.comp.monitorForScreen(win.modelData) : null;
-                        oldSnap.shown = false; oldOut.stop();
-                        oldVisible = !!(o && o.at && o.workspace && mon0 && mon0.activeWorkspace && o.workspace.id === mon0.activeWorkspace.id);
-                        if (oldVisible) {
-                            oldSnap.x = o.at[0] - win.modelData.x; oldSnap.y = o.at[1] - win.modelData.y;
-                            oldSnap.width = o.size[0]; oldSnap.height = o.size[1];
-                            oldSv.captureSource = item.tl;          // one still frame (live: false)
-                        }
-                    }
-                    tearing = true;
-                }
-                function endTear() {
-                    if (!tearing) return;
-                    // a window: let go wherever the pointer is — it simply stays there
-                    if (tearAddr && (following || tearY < activeTop - 30)) {
-                        if (!following) handoff();
-                        finishFollow();
-                        justDragged = true;
-                        Qt.callLater(function () { ui.justDragged = false; });
-                        return;
-                    }
-                    tearing = false;
-                    justDragged = true;
-                    Qt.callLater(function () { ui.justDragged = false; });
-                    if (tearY < activeTop - 30) {
-                        tearLaunch.item = tearItem;
-                        tearLaunch.restart();               // enlarge + fade, then open / focus
-                    } else {
-                        // back on the Dock: the preview flies home and the window fades back in where it was
-                        tearHome.restart();                 // back to its place
-                    }
-                }
-
-                function pinnedCount() {
-                    var n = 0;
-                    for (var i = 0; i < root.items.length; i++) {
-                        var it = root.items[i];
-                        if (it.kind === "app" && it.pinned && (!it.special || it.special === "apps")) n++;
-                        else break;
-                    }
-                    return n;
-                }
-                function naturalCenter(i) {
-                    var c = rep.itemAt(i);
-                    return c ? row.mapToItem(ui, c.x + c.width / 2, 0).x : 0;
-                }
-                function beginDrag(index, key, pressX, shiftW) {
-                    menuItem = null;
-                    dragIndex = index;
-                    dragTarget = index;
-                    dragKey = key;
-                    dragTail = index >= pinnedCount();
-                    dragPressX = pressX;
-                    dragDelta = 0;
-                    dragShiftW = shiftW;
-                    dragging = true;
-                }
-                function dragUpdate(absX) {
-                    dragDelta = absX - dragPressX;
-                    var center = naturalCenter(dragIndex) + dragDelta;
-                    var P = pinnedCount(), t = 0;
-                    for (var j = 0; j < P; j++) {
-                        if (j === dragIndex) continue;
-                        if (naturalCenter(j) < center) t++;
-                    }
-                    // from its default spot "Apps" only moves once it is dropped among the pinned icons
-                    if (dragTail) { dragTarget = (t >= P) ? dragIndex : t; return; }
-                    dragTarget = t;
-                }
-                function shiftFor(i) {
-                    if (dragIndex < i && i <= dragTarget) return -dragShiftW;
-                    if (dragTarget <= i && i < dragIndex) return dragShiftW;
-                    return 0;
-                }
-                function endDrag() {
-                    var from = dragIndex, to = dragTarget;
-                    dragging = false;
-                    dragKey = "";
-                    dragIndex = -1;
-                    dragTarget = -1;
-                    dragTail = false;
-                    dragDelta = 0;
-                    justDragged = true;
-                    Qt.callLater(function () { ui.justDragged = false; });
-                    if (to !== from) root.reorderPinned(from, to);
-                }
-
-                SequentialAnimation {
-                    id: tearLaunch
-                    property var item: null
-                    ParallelAnimation {
-                        NumberAnimation { target: tearGhost; property: "zoom"; to: tearGhost.isWin ? 2.0 : 2.6; duration: 460; easing.type: Easing.OutQuint }
-                        NumberAnimation { target: tearGhost; property: "opacity"; to: 0; duration: 460; easing.type: Easing.OutCubic }
-                        NumberAnimation { target: tearGhost; property: "wob"; to: 0; duration: 200 }
-                    }
-                    ScriptAction { script: { if (tearLaunch.item) root.activate(tearLaunch.item, false); ui.tearItem = null; } }
-                }
-                ParallelAnimation {
-                    id: tearHome
-                    NumberAnimation { target: ui; property: "tearX"; to: ui.tearHomeX; duration: 420; easing.type: Easing.OutQuint }
-                    NumberAnimation { target: ui; property: "tearY"; to: ui.tearHomeY; duration: 420; easing.type: Easing.OutQuint }
-                    NumberAnimation { target: tearGhost; property: "wob"; to: 0; duration: 200 }
-                    onFinished: { ui.tearItem = null; ui.tearAddr = ""; }
-                }
-
-                readonly property bool tucked: wantsHide && !revealed && !menuOpen && !dragging && !tearing
-                readonly property real refLeft: (width - root.totalW0) / 2
-                readonly property real activeTop: height - root.margin - root.bgHeight
-                                                  - root.iconSize * (root.effMag - 1) - 12
-                readonly property bool active: dragging || (hh.hovered && !tucked && (hh.point.position.y > activeTop || (menuOpen && hh.point.position.y > menu.y)))
-                property real strength: active ? 1 : 0
-                Behavior on strength { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-
-                HoverHandler {
-                    id: hh
-                    onPointChanged: {
-                        if (!hovered || ui.dragging) return;
-                        ui.rawMx = point.position.x;
-                        if (ui.strength < 0.02) ui.mx = ui.rawMx;     // coming in from outside: start under the pointer
-                    }
-                    onHoveredChanged: {
-                        if (hovered) { hideTimer.stop(); ui.revealed = true; }
-                        else hideTimer.restart();
-                    }
-                }
-                Timer { id: hideTimer; interval: root.hideDelay; onTriggered: if (!ui.dragging) ui.revealed = false }
-
-                // ── Liquid Glass backdrop: wallpaper + the live windows behind the Dock, in screen coordinates ──
-                // Built from per-window captures (not a screen capture) so the Dock never ends up refracting itself.
-                Loader {
-                    id: glassBackdrop
-                    active: root.liquidActive
-                    // opaque wrapper: translucent windows (btop in a transparent terminal, Settings...) leave alpha < 1 in the backdrop,
-                    // which made the Dock's hover label / right-click menu see-through to the REAL screen (sharp, weakly blurred).
-                    // The backdrop is rendered once into the wrapper over an opaque base, so the glass always gets alpha 1.
-                    sourceComponent: Item {
-                        id: flatRoot
-                        x: 0
-                        y: -(win.modelData.height - ui.height)
-                        width: win.modelData.width
-                        height: win.modelData.height
-                        Rectangle { x: -160; y: -160; width: parent.width + 320; height: parent.height + 320; color: "#000000" }
-                        ShaderEffectSource {
-                            id: flatSrc
-                            anchors.fill: parent
-                            sourceItem: bd
-                            live: true
-                            hideSource: false
-                        }
-                        // Edge padding: the glass blurs and refracts up to ~64 px beyond the screen edge, where the backdrop used to be empty (alpha 0),
-                        // which pulled the blur toward see-through near the screen edges (e.g. popovers on the right). Mirror the edge pixels outward instead.
-                        ShaderEffectSource { x: flatRoot.width; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(flatRoot.width - 160, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: true; hideSource: false }
-                        ShaderEffectSource { x: -160; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: true; hideSource: false }
-                        ShaderEffectSource { x: 0; y: -160; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: true; hideSource: false }
-                        ShaderEffectSource { x: 0; y: flatRoot.height; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, flatRoot.height - 160, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: true; hideSource: false }
-                    Item {
-                        id: bd
-                        x: 0; y: 0
-                        width: win.modelData.width
-                        height: win.modelData.height
-
-                        // placeholder until a wallpaper loads: deliberately colourful so a missing wallpaper is obvious
-                        Rectangle {
-                            anchors.fill: parent
-                            gradient: Gradient {
-                                orientation: Gradient.Horizontal
-                                GradientStop { position: 0.0; color: "#2f6bff" }
-                                GradientStop { position: 0.5; color: "#b44cff" }
-                                GradientStop { position: 1.0; color: "#ff8a3d" }
-                            }
-                        }
-                        // the wallpaper that is SHOWN only switches once the new one has finished loading, so a wallpaper change never
-                        // flashes the placeholder gradient (or a black hole) through the glass
-                        Image {
-                            id: wpShown
-                            anchors.fill: parent
-                            visible: status === Image.Ready
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                            sourceSize.width: bd.width
-                            smooth: true
-                        }
-                        Image {
-                            id: wpNext
-                            visible: false
-                            width: 1; height: 1
-                            onStatusChanged: {
-                                console.log("[dewdock-glass] wallpaper image status:", status, "(1 = ready, 2 = loading, 3 = error)", source);
-                                if (status === Image.Ready) wpShown.source = source;
-                            }
-                            source: root.fileUrl(root.wallpaperFor(win.modelData.name))
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                            sourceSize.width: bd.width
-                        }
-                        // animated wallpaper: plays behind the Dock glass only while Real-time glass is on
-                        LiveWall {
-                            anchors.fill: parent
-                            video: root.bar ? root.bar.glassVideo : ""
-                            live: root.glassLive
-                            paused: !!root.bar && (root.bar.gaming || root.bar.screenCovered[win.modelData.name] === true)
-                        }
-
-                        ListModel { id: wm }
-                        Repeater {
-                            id: wrep
-                            model: wm
-                            delegate: Item {
-                                id: gw
-                                property alias cap: sc
-                                required property string addr
-                                required property real wx
-                                required property real wy
-                                required property real ww
-                                required property real wh
-                                required property real wz
-                                required property bool gone      // window closed / left this workspace: hidden at once, its capture is released shortly after
-                                x: wx; y: wy; width: ww; height: wh; z: wz
-                                visible: !gone                    // a window of the workspace we just left must not linger behind the Dock
-                                // the capture itself is kept 300 ms after the window is gone, so a frame that is in flight can finish
-                                // (destroying a capture mid-frame is what made the compositor drop the Wayland connection)
-                                property bool released: false
-                                onGoneChanged: { if (gone) relTimer.restart(); else { relTimer.stop(); released = false; } }
-                                Timer { id: relTimer; interval: 300; onTriggered: gw.released = true }
-                                // the closing window's own capture stops the moment Hyprland announces the close
-                                readonly property bool closing: !!root.hub && root.hub.closingWins[String(addr).replace(/^0x/, "")] === true
-                                readonly property var tl: { if (!root.hub || released || closing) return null; var t = root.hub.tlTick; return root.hub.tlFor(addr); }
-                                // does this window reach the glass (Dock + the backdrop margin the refraction / blur read from)?
-                                readonly property real dockTop: dock.y + bd.height - ui.height
-                                readonly property bool overlap: x < dock.x + dock.width + 100 && x + width > dock.x - 100
-                                    && y < dockTop + dock.height + 100 && y + height > dockTop - 100
-                                // only keep capturing windows that actually reach the Dock (+ refraction margin)
-                                // real-time: EVERY visible window stays captured (also while the Dock is tucked and for windows far from the Dock), so a window
-                                // dragged over the Dock or a revealed Dock never starts from the bare wallpaper
-                                readonly property bool nearNow: root.glassRT || (!ui.tucked
-                                    && x < dock.x + dock.width + 48 && x + width > dock.x - 48
-                                    && y < dockTop + dock.height + 48
-                                    && y + height > dockTop - 48)
-                                // a capture is only torn down 2.5 s after the window left the dock area: creating / destroying
-                                // live window captures every time a window brushes past the dock is what the compositor can choke on
-                                property bool near: false
-                                onNearNowChanged: { if (nearNow) { nearHold.stop(); near = true; } else nearHold.restart(); }
-                                Component.onCompleted: near = nearNow
-                                Timer { id: nearHold; interval: 2500; onTriggered: gw.near = gw.nearNow }
-                                // SafeCapture (not a Loader + bare ScreencopyView): a capture is never destroyed while a frame is in flight.
-                                // `want` going null stops the stream at once but keeps the source for a moment (see SafeCapture.qml); that is
-                                // what used to crash the shell when a window was closed soon after it opened.
-                                GlassCapture {
-                                    id: sc
-                                    anchors.fill: parent
-                                    placeholder: (root.bar ? root.bar.darkMode : true) ? "#1e1e20" : "#f2f2f7"
-                                    glassOn: !ui.tucked
-                                    want: (gw.near && !gw.released) ? gw.tl : null
-                                    // Real-time glass ON: a window that reaches the Dock STREAMS (live: every frame the compositor renders), windows
-                                    // elsewhere refresh at 30 Hz-ish single shots (5 Hz when far away) so they are fresh the moment they slide under the Dock.
-                                    // Real-time glass OFF: the old behaviour (15 fps polling, paused while windows open / close).
-                                    readonly property bool quiet: !!root.hub && root.hub.preClose          // a close was just requested / captures are failing in a burst: nothing in flight, please
-                                    readonly property bool canRun: !quiet && !ui.menuOpen && (root.glassRT
-                                        ? !(root.hub && root.hub.captureQuiet) && !(root.bar && root.bar.gaming) && !gw.gone && !gw.closing
-                                        : (!root.glassHold && !ui.tucked))
-                                    wantLive: root.glassRT && canRun && gw.overlap && !ui.tucked
-                                    Timer {
-                                        interval: root.glassRT ? (gw.overlap ? 33 : 500) : 66
-                                        repeat: true
-                                        running: sc.canRun && !sc.wantLive && sc.armed
-                                        onTriggered: sc.snap()
-                                    }
-                                    onHeldChanged: { if (held !== null && sc.canRun) firstShot.restart(); }
-                                    Timer {
-                                        id: firstShot
-                                        interval: 60
-                                        onTriggered: { if (sc.armed && !sc.wantLive && sc.canRun) sc.snap(); }
-                                    }
-                                }
-                            }
-                        }
-
-                        // The layout changed (a window opened / closed / was re-tiled): Hyprland fails the running captures of the windows that moved.
-                        // About 0.3 / 0.6 / 0.9 s later every capture that lost its picture is rebuilt at once and the others take a fresh frame, so the Dock
-                        // glass follows the windows while they slide into place.
-                        property int settleN: 0
-                        // off unless DEW_BURST=1 is set in the environment: the extra rebuilds / frames right after a layout change are experimental
-                        function burst() { if (Quickshell.env("DEW_BURST") !== "1") return; settleN = 0; glassSettle.restart(); }
-                        function rearm() {
-                            for (var q = 0; q < wrep.count; q++) {
-                                var it = wrep.itemAt(q);
-                                if (!it || !it.cap || it.gone || !it.cap.canRun) continue;
-                                it.cap.kick();
-                                if (!it.cap.wantLive) it.cap.snap();
-                            }
-                        }
-                        Timer {
-                            id: glassSettle
-                            interval: 300; repeat: true
-                            onTriggered: { bd.rearm(); if (++bd.settleN >= 3) stop(); }
-                        }
-                        function sync() {
-                            var mon = null;
-                            for (var i = 0; i < root.monData.length; i++)
-                                if (root.monData[i].name === win.modelData.name) mon = root.monData[i];
-                            if (!mon) return;
-                            var ws = [mon.activeWorkspace ? mon.activeWorkspace.id : -999];
-                            if (mon.specialWorkspace && mon.specialWorkspace.id !== 0) ws.push(mon.specialWorkspace.id);
-                            var zoneTop = bd.height - win.height;
-                            var want = {};
-                            var cs = root.glassClients;
-                            for (var c = 0; c < cs.length; c++) {
-                                var cl = cs[c];
-                                if (!cl.mapped || cl.hidden || cl.monitor !== mon.id || ws.indexOf(cl.workspace.id) < 0) continue;
-                                var x = cl.at[0] - mon.x, y = cl.at[1] - mon.y, w = cl.size[0], h = cl.size[1];
-                                if (x + w <= 0 || x >= bd.width || y + h <= zoneTop || y >= bd.height) continue;
-                                var z = cl.floating ? 100 - Math.min(cl.focusHistoryID, 90) : 0;   // floating on top, most recently focused highest
-                                want[cl.address] = { addr: cl.address, wx: x, wy: y, ww: w, wh: h, wz: z, gone: false };
-                            }
-                            for (var j = wm.count - 1; j >= 0; j--) {
-                                var a = wm.get(j).addr;
-                                if (want[a] === undefined) { if (!wm.get(j).gone) { wm.setProperty(j, "gone", true); sweep.restart(); } }
-                                else { wm.set(j, want[a]); delete want[a]; }
-                            }
-                            for (var k in want) wm.append(want[k]);
-                            bd.lastCount = wm.count;
-                        }
-                        Timer {
-                            id: sweep
-                            interval: 600
-                            onTriggered: { for (var q = wm.count - 1; q >= 0; q--) if (wm.get(q).gone) wm.remove(q); bd.lastCount = wm.count; }
-                        }
-                        property int lastCount: -1
-                        Connections {
-                            target: root
-                            function onGlassClientsChanged() { bd.sync(); bd.burst(); }
-                            function onMonDataChanged() { bd.sync(); }
-                        }
-                        Component.onCompleted: sync()
-                    }
-                    }
-                }
-
-                Item {
-                    id: maskItem
-                    // The input region only changes in 64 px steps while the Dock breathes under magnification (it used to follow dock.width
-                    // exactly: a new Wayland input region every frame of every pointer move). Always a superset of the Dock.
-                    readonly property real maskW: hh.hovered ? Math.min(ui.width, Math.ceil((dock.width + 8) / 64) * 64) : dock.width
-                    x: ui.menuOpen ? 0 : (ui.width - maskW) / 2
-                    width: ui.menuOpen ? ui.width : maskW
-                    y: ui.menuOpen ? 0 : (ui.tucked ? ui.height - 3 : (hh.hovered ? ui.activeTop : dock.y))
-                    height: ui.height - y
-                }
-
-                Item {
-                    id: dock
-                    width: row.width + root.hPad * 2
-                    height: root.bgHeight
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: ui.height - root.margin - height + (ui.tucked ? height + root.margin + 6 : 0)
-                    Behavior on y { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
-
-                    // ── Liquid Glass: real-time refraction of the backdrop (see liquidglass.frag) ──
-                    Loader {
-                        id: glassLayer
-                        anchors.fill: parent
-                        active: root.liquidActive          // keep bsrc alive so hideSource continues hiding glassBackdrop
-                        visible: !root.dockZeroBlur
-                        sourceComponent: Item {
-                            id: dg
-                            // wallpaper's dominant colour: the edge light leans toward it (slides to the new colour when the wallpaper changes)
-                            property color edgeCol: root.bar ? root.bar.menuBorderColor : "#8A9AB5"
-                            Behavior on edgeCol { ColorAnimation { duration: 450; easing.type: Easing.OutCubic } }
-                            // blurring at half resolution is visually identical for radii >= 8 px and costs a quarter of the GPU work
-                            // the Dock gets extra blur on top of the shared Blur slider (dockBlurBoost px), so it is frosted even at the default setting
-                            readonly property real eb: root.glassBlur + root.dockBlurBoost
-                            readonly property real ds: eb >= 8 ? 0.5 : 1.0
-                            readonly property real bn: eb * 1.5 * ds / 64.0
-                            readonly property real margin: 72      // extra backdrop captured around the Dock (refraction + blur reach)
-                            readonly property real padPx: root.dockGlassNew ? 30 : 10   // shader item padding (shadow room); dockglass.frag needs >= 30, the shared shader keeps its original 10
-
-                            // The backdrop is captured over a FIXED rectangle: the Dock at its widest (fully magnified), in 128 px steps, centred on the
-                            // Dock. It used to follow dock.width, and the Dock gets wider and narrower with every pointer move while icons magnify, so
-                            // 3-5 GPU textures (this capture, both blur passes, the blur's own buffers) were re-allocated on EVERY pointer move, and
-                            // the more icons were pinned the bigger they were. That was the stutter / lag of the magnification. Now the textures keep
-                            // their size and only the shader's offset moves.
-                            readonly property real magExtra: root.iconSize * (root.effMag - 1) * (root.magRadius / (root.iconSize + root.spacing) + 1)
-                            readonly property real capInner: Math.min(Math.ceil(Math.max(dock.width, root.totalW0 + 2 * root.hPad + magExtra) / 128) * 128,
-                                                                      win.modelData.width + 320 - 2 * (padPx + margin))   // the mirrored edge padding is 160 px each side
-                            readonly property real capW: capInner + 2 * (padPx + margin)
-                            readonly property real capH: dock.height + 2 * (padPx + margin)
-                            readonly property real capX: (ui.width - capW) / 2                                   // the Dock is centred in the window
-                            readonly property real capY: ui.height - root.margin - dock.height + (win.modelData.height - ui.height) - padPx - margin   // untucked position
-                            ShaderEffectSource {
-                                id: bsrc
-                                sourceItem: glassBackdrop.item
-                                hideSource: true
-                                live: !ui.tucked && !ui.menuOpen
-                                visible: false
-                                sourceRect: Qt.rect(dg.capX, dg.capY, dg.capW, dg.capH)
-                                textureSize: Qt.size(Math.max(1, Math.round(dg.capW * dg.ds)), Math.max(1, Math.round(dg.capH * dg.ds)))
-                            }
-                            MultiEffect {
-                                id: bblurFx
-                                source: bsrc
-                                width: bsrc.sourceRect.width * dg.ds; height: bsrc.sourceRect.height * dg.ds
-                                blurEnabled: true
-                                blurMax: 64
-                                blur: Math.min(1.0, dg.bn)
-                                autoPaddingEnabled: false
-                                visible: false
-                            }
-                            // real Gaussian pre-blur of the backdrop (Qt MultiEffect): the glass shader refracts THIS texture,
-                            // so there are no sampled copies of the background any more
-                            ShaderEffectSource {
-                                id: bblur
-                                sourceItem: bblurFx
-                                live: !ui.tucked && !ui.menuOpen
-                                visible: false
-                            }
-                            MultiEffect {
-                                id: bblur2Fx
-                                source: bblur
-                                width: bsrc.sourceRect.width * dg.ds; height: bsrc.sourceRect.height * dg.ds
-                                blurEnabled: dg.bn > 1.0
-                                blurMax: 64
-                                blur: Math.max(0.0, Math.min(1.0, dg.bn - 1.0))
-                                autoPaddingEnabled: false
-                                visible: false
-                            }
-                            // second Gaussian pass: only active when the slider goes past a single pass's 64 px limit
-                            ShaderEffectSource {
-                                id: bblur2
-                                // the 2nd pass is a pure copy unless the blur radius exceeds one pass: skip it then (same pixels, one GPU pass less)
-                                sourceItem: dg.bn > 1.0 ? bblur2Fx : null
-                                live: !ui.tucked && !ui.menuOpen
-                                visible: false
-                            }
-                            ShaderEffect {
-                                id: glassFx
-                                x: -padPx; y: -padPx
-                                width: dock.width + 2 * padPx
-                                height: dock.height + 2 * padPx
-                                fragmentShader: root.dockGlassUrl
-                                onStatusChanged: {
-                                    console.log("[dewdock-glass] shader status:", status, "(0 = compiled, 1 = uncompiled, 2 = error)", log);
-                                    if (status === ShaderEffect.Error) {
-                                        // the Dock's own shader failed to load: drop back to the shared one; only if THAT fails too, give up on Liquid Glass
-                                        if (root.dockGlassNew) root.dockGlassState = "failed";
-                                        else root.glassState = "failed";
-                                    }
-                                }
-                                // dockglass.frag only (ignored by liquidglass.frag): rgb = wallpaper colour, a = how strongly the edge light follows it
-                                property vector4d edgeTint: Qt.vector4d(dg.edgeCol.r, dg.edgeCol.g, dg.edgeCol.b, root.dockGlassNew ? 0.5 : 0)
-
-                                property variant src: dg.bn > 1.0 ? bblur2 : bblur
-                                property real padPx: parent.padPx
-                                property vector2d itemSize: Qt.vector2d(width, height)
-                                property vector2d glassSize: Qt.vector2d(dock.width, dock.height)
-                                property vector2d srcSize: Qt.vector2d(dg.capW, dg.capH)
-                                // where this item's top-left sits inside the (fixed) capture; follows the Dock as it widens / tucks
-                                property vector2d srcOffset: Qt.vector2d(dock.x - padPx - dg.capX,
-                                                                         dock.y + (win.modelData.height - ui.height) - padPx - dg.capY)
-                                property real pad: padPx
-                                property real radius: root.cornerRadius
-                                property real bezel: Math.min(dock.height * 0.36, 26)
-                                property real thickness: 30 * root.glassLiquid
-                                property real dispersion: 0.06 * root.glassLiquid
-                                property real magnify: 0.08 * root.glassLiquid
-                                property real rim: root.glassRim * 0.20
-                                property real grain: root.glassGrain * 0.3     // quieter noise on the Dock glass
-                                property real blurPx: 1.5            // tiny residual smoothing; the real blur is the MultiEffect pre-pass
-                                property real tintMix: root.glassOpacity * 0.55
-                                property real saturation: 1.25
-                                property real dark: root.dockDark ? 1 : 0
-                                property real debug: root.glassDebug ? 1 : 0
-                                // Keep the Dock glass clean: no drop shadow.
-                                property real shadowAmt: 0
-                                property real rimTint: 0
-                                property real ringW: 0
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        visible: !root.liquidActive && !root.dockZeroBlur
-                        anchors.fill: parent
-                        radius: root.cornerRadius
-                        color: root.dockDark ? Qt.rgba(0.10, 0.10, 0.11, root.glassOpacity)
-                                             : Qt.rgba(1, 1, 1, root.glassOpacity * 0.55)
-                        border.width: 0      // dark outer border removed
-
-                        Rectangle {
-                            anchors.fill: parent
-                            anchors.margins: 0
-                            radius: parent.radius - 0.35
-                            color: "transparent"
-                            border.width: 0.25
-                            border.color: root.dockDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(1, 1, 1, 0.12)
-                        }
-                    }
-
-                    // same extra edge detail as the top-bar menus: faint dominant-colour edge (no dark hairline)
-                    MenuBorder {
-                        visible: !root.dockZeroBlur
-                        anchors.fill: parent      // no z: stays below the icon row, so magnified icons are drawn over the border
-                        cornerR: root.cornerRadius
-                        dark: root.dockDark
-                        tint: root.bar ? root.bar.menuBorderColor : "#8A9AB5"
-                        outline: false      // no dark hairline / shade around the dock
-                    }
-
-                    // The dark hairline of the real macOS Dock: ~1.5 px wide, centred ON the edge of the glass (half outside, half inside),
-                    // about 12% dark along the straight left and right sides, easing out around the corners until it is gone where the
-                    // top and bottom edges start (those carry the bright line from the glass shader instead). Plain black with alpha, so it
-                    // darkens whatever is behind it and follows the wallpaper. The canvas is 3 px larger than the Dock on every side so
-                    // the outer half of the line can be drawn; it only repaints when the Dock's size, corner radius or mode changes.
-                    // Drawn as two small end caps (left, right = mirrored) instead of one Canvas over the whole Dock. The hairline fades out
-                    // within one corner radius of each end and the Dock's HEIGHT never changes, so a cap looks the same whatever the width. The old
-                    // full-width Canvas repainted (a CPU raster + texture upload) on every pointer move while the Dock widened under magnification,
-                    // and the wider the Dock (more pinned apps) the slower that got. The caps are painted once (again on size / radius change).
-                    Repeater {
-                        model: 2
-                        delegate: Canvas {
-                            id: cap
-                            visible: !root.dockZeroBlur
-                            required property int index
-                            readonly property real fadeW: Math.min(root.cornerRadius, root.bgHeight / 2) * 1.05
-                            anchors.top: parent.top;       anchors.topMargin: -3
-                            anchors.bottom: parent.bottom; anchors.bottomMargin: -3
-                            width: Math.ceil(3 + fadeW) + 3
-                            antialiasing: true
-                            // index 0 hugs the left edge; index 1 is the same picture mirrored on the right edge
-                            x: index === 0 ? -3 : parent.width + 3 - width
-                            transform: Scale { origin.x: cap.width / 2; xScale: cap.index === 0 ? 1 : -1 }
-                            readonly property real strength: root.dockDark ? 0.14 : 0.12
-                            onStrengthChanged: requestPaint()
-                            onWidthChanged: requestPaint()
-                            onHeightChanged: requestPaint()
-                            Connections { target: root; function onCornerRadiusChanged() { cap.requestPaint(); } }
-                            onPaint: {
-                                var ctx = getContext("2d");
-                                ctx.reset();
-                                var m = 3, H = height;
-                                var h = H - 2 * m;                         // the Dock's height
-                                if (h < 4) return;
-                                var r = Math.max(2, Math.min(root.cornerRadius, h / 2));
-                                var fade = r * 1.05;
-                                // paint as if the Dock were wide: only its near end shows inside this narrow canvas
-                                var w = 2 * (fade + r) + 8;
-                                var g = ctx.createLinearGradient(m, 0, m + w, 0);
-                                var N = 24;
-                                for (var k = 0; k <= N; k++) {
-                                    var u = k / N, sm = u * u * u * (u * (u * 6 - 15) + 10), al = (strength * (1 - sm)).toFixed(4);
-                                    g.addColorStop(u * fade / w, "rgba(0,0,0," + al + ")");
-                                    g.addColorStop(1 - u * fade / w, "rgba(0,0,0," + al + ")");
-                                }
-                                ctx.strokeStyle = g;
-                                ctx.lineWidth = 1.6;
-                                ctx.beginPath();
-                                ctx.moveTo(m + r, m);
-                                ctx.lineTo(m + w - r, m);
-                                ctx.arc(m + w - r, m + r, r, 1.5 * Math.PI, 2 * Math.PI, false);
-                                ctx.lineTo(m + w, m + h - r);
-                                ctx.arc(m + w - r, m + h - r, r, 0, 0.5 * Math.PI, false);
-                                ctx.lineTo(m + r, m + h);
-                                ctx.arc(m + r, m + h - r, r, 0.5 * Math.PI, Math.PI, false);
-                                ctx.lineTo(m, m + r);
-                                ctx.arc(m + r, m + r, r, Math.PI, 1.5 * Math.PI, false);
-                                ctx.closePath();
-                                ctx.stroke();
-                            }
-                        }
-                    }
-
-                    // Natural edge: with Liquid Glass (dockglass.frag) the edge light is drawn by the shader, so this Canvas is not even created.
-                    // It stays for Normal Blur and as the fallback when the Dock's own shader is unavailable (a faint line in the wallpaper colour).
-                    Loader {
-                        anchors.fill: parent
-                        active: !(root.liquidActive && root.dockGlassNew)
-                        sourceComponent: CornerBorder {
-                            anchors.fill: parent
-                            cornerR: root.cornerRadius
-                            dark: root.dockDark
-                            tint: root.bar ? root.bar.menuBorderColor : "#8A9AB5"
-                            amount: 0.12
-                            lineW: 0.35
-                            fade: false
-                        }
-                    }
-
-                    Row {
-                        id: row
-                        spacing: root.spacing
-                        height: root.iconSize
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: root.bottomPad
-
-                        Repeater {
-                            id: rep
-                            model: dockModel
-
-                            delegate: Item {
-                                id: cell
-                                required property string key
-                                required property int index
-                                readonly property var modelData: root.itemMap[key] || ({ kind: "sep", key: key, nA: 0, nS: 0 })
-                                readonly property bool isSep: modelData.kind === "sep"
-                                readonly property bool canDrag: !isSep && ((modelData.pinned === true && !modelData.special) || modelData.special === "apps")
-                                readonly property bool torn: ui.tearing && ui.tearItem && !isSep && ui.tearItem.key === modelData.key
-                                opacity: (torn ? 0.3 : (isDragged ? 0.92 : 1)) * (leavingCell ? appear : 1)
-                                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-                                readonly property bool isDragged: ui.dragging && modelData.key === ui.dragKey
-
-                                // app cells always show their plain icon; only window cells show a live preview
-                                // (with the app's icon as a badge), grouped next to the Trash
-                                readonly property var thumbWin: (!isSep && modelData.kind === "win") ? modelData.tl : null
-                                // the capture only restarts when the window itself changes — refreshed Dock data hands the cell
-                                // the same window again, and re-binding it used to blank the live preview for ~2 s
-                                property var heldTl: null
-                                readonly property string winAddr: { if (!thumbWin) return ""; var h = ui.clientOf(thumbWin); return h ? String(h.address).replace(/^0x/, "") : ""; }
-                                readonly property bool closingWin: winAddr !== "" && root.hub && root.hub.closingWins[winAddr] === true
-                                onThumbWinChanged: if (thumbWin !== heldTl) heldTl = thumbWin
-                                readonly property bool useThumb: thumbWin !== null
-                                readonly property bool thumbReady: useThumb && (sv.hasContent === undefined || sv.hasContent === true)
-
-                                property real dx: {
-                                    if (!ui.dragging) return 0;
-                                    if (isSep && !ui.dragTail) return 0;
-                                    if (isDragged) return ui.dragDelta;
-                                    return ui.shiftFor(index);
-                                }
-                                Behavior on dx {
-                                    enabled: !cell.isDragged
-                                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
-                                }
-                                transform: Translate { x: cell.dx }
-                                z: isDragged ? 100 : 0
-
-                                readonly property Item iconImg: img
-                                readonly property bool leavingCell: modelData.leaving === true
-                                property real appear: modelData.fresh ? 0 : 1
-                                Behavior on appear { NumberAnimation { duration: cell.leavingCell ? root.leaveMs : 320; easing.type: cell.leavingCell ? Easing.InOutCubic : Easing.OutCubic } }
-                                Component.onCompleted: { heldTl = thumbWin; Qt.callLater(function () { cell.appear = cell.leavingCell ? 0 : 1; cell.bounceStep(); }); }
-                                onLeavingCellChanged: appear = leavingCell ? 0 : 1
-                                enabled: !leavingCell
-
-                                readonly property real c0: modelData.nA * (root.iconSize + root.spacing)
-                                                           + modelData.nS * (root.sepWidth + root.spacing)
-                                                           + (isSep ? root.sepWidth : root.iconSize) / 2
-                                readonly property real s: {
-                                    if (isSep) return 1;
-                                    var dist = Math.abs(ui.mx - ui.refLeft - cell.c0);
-                                    var R = root.magRadius;
-                                    var f = dist < R ? 0.5 * (1 + Math.cos(Math.PI * dist / R)) : 0;
-                                    return 1 + (root.effMag - 1) * f * ui.strength;
-                                }
-
-                                width: isSep ? root.sepWidth * appear : root.iconSize * s * appear
-                                height: root.iconSize
-
-                                Rectangle {
-                                    visible: cell.isSep
-                                    width: 1
-                                    height: root.iconSize * 0.85
-                                    anchors.centerIn: parent
-                                    color: root.dockDark ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0, 0, 0, 0.22)
-                                }
-
-                                Image {
-                                    id: img
-                                    visible: false
-                                    property real lift: 0
-                                    // Empty Trash shake: rotation (deg), pivot at the icon's bottom
-                                    property real wob: 0
-                                    // lifted while an icon from the desktop is held over the Trash (drop it to throw it away)
-                                    property real armLift: (ui.trashArmed && cell.modelData.special === "trash") ? root.iconSize * 0.22 : 0
-                                    Behavior on armLift { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
-                                    // icon art drawn at ~99%: the dock and the cells keep their size. Whole pixels only: at rest this was
-                                    // 51.48 px wide and centred on a fractional x, so the GPU re-sampled the icon texture (blurry) until the
-                                    // magnification made it big enough that the blur was no longer noticeable
-                                    width: Math.max(1, Math.round(root.iconSize * 0.99 * cell.s * cell.appear))
-                                    height: width
-                                    x: Math.round((parent.width - width) / 2)
-                                    anchors.bottom: parent.bottom
-                                    anchors.bottomMargin: Math.round(lift + armLift)
-                                    source: cell.isSep ? "" : root.cellIconSrc(cell.modelData)
-                                    sourceSize: Qt.size(Math.ceil(root.iconSize * root.magnification * 1.25),
-                                                        Math.ceil(root.iconSize * root.magnification * 1.25))
-                                    fillMode: Image.PreserveAspectFit
-                                    smooth: true
-                                    mipmap: true
-                                    asynchronous: true
-                                }
-                                MultiEffect {
-                                    visible: !cell.isSep && !cell.thumbReady
-                                    source: img
-                                    anchors.fill: img
-                                    rotation: img.wob
-                                    transformOrigin: Item.Bottom
-                                    shadowEnabled: true
-                                    shadowColor: "black"
-                                    shadowOpacity: 0.32
-                                    shadowBlur: 0.55
-                                    shadowVerticalOffset: 3
-                                    // icon tint: desaturate, then colourise (no shader build needed)
-                                    saturation: root.iconTint ? -0.75 * root.iconTintStrength : 0.0
-                                    colorization: root.iconTint ? 1.0 * root.iconTintStrength : 0.0
-                                    brightness: (ma.pressed ? -0.3 : 0.0) + (root.iconTint ? 0.14 * root.iconTintStrength : 0.0)
-                                    contrast: root.iconTint ? 0.04 * root.iconTintStrength : 0.0
-                                    colorizationColor: root.iconTintColor
-                                }
-
-                                // ── window thumbnail (same box as the icon, so magnification just works) ──
-                                Item {
-                                    id: th
-                                    anchors.fill: img
-                                    // kept (almost) opaque while loading so the capture isn't paused by the renderer
-                                    visible: cell.useThumb
-                                    opacity: cell.thumbReady ? 1 : 0.01
-
-                                    Rectangle {      // soft drop shadow
-                                        x: sv.x
-                                        y: sv.y + 3
-                                        width: sv.width
-                                        height: sv.height
-                                        radius: 5
-                                        color: Qt.rgba(0, 0, 0, 0.32)
-                                    }
-                                    SafeCapture {
-                                        id: sv
-                                        anchors.centerIn: parent
-                                        want: (root.hub && !root.hub.windowCapture) ? null : cell.heldTl
-                                        graceMs: 400        // longer than the cell's leave animation: the preview stays until the cell is gone, and nothing is in flight by then
-                                        // live only while the pointer is on the Dock (where you look at them); otherwise one fresh
-                                        // frame every 2 s — live previews of every window were ~8% CPU at idle
-                                        wantLive: !ui.tucked && !root.previewHold && !cell.closingWin && hh.hovered
-                                        Timer {
-                                            interval: 2000; repeat: true; triggeredOnStart: true
-                                            running: !sv.wantLive && !ui.tucked && !root.previewHold && !cell.closingWin && sv.armed
-                                            onTriggered: sv.snap()
-                                        }
-                                        readonly property real ar: (implicitWidth > 0 && implicitHeight > 0)
-                                                                   ? implicitWidth / implicitHeight : 4 / 3
-                                        width: Math.min(th.width, th.height * ar)
-                                        height: width / ar
-                                    }
-                                    Rectangle {      // thin frame + pressed dimming
-                                        anchors.fill: sv
-                                        radius: 3
-                                        color: ma.pressed ? Qt.rgba(0, 0, 0, 0.3) : "transparent"
-                                        border.width: 1
-                                        border.color: root.dockDark ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0, 0, 0, 0.28)
-                                    }
-                                }
-                                // small app icon in the corner, so you can tell which app the window belongs to
-                                Image {
-                                    id: badge
-                                    visible: cell.thumbReady
-                                    width: img.width * 0.46
-                                    height: width
-                                    x: img.x + img.width - width + 3
-                                    y: img.y + img.height - height + 3
-                                    source: img.source
-                                    sourceSize: Qt.size(Math.ceil(root.iconSize * root.magnification * 0.6),
-                                                        Math.ceil(root.iconSize * root.magnification * 0.6))
-                                    fillMode: Image.PreserveAspectFit
-                                    smooth: true
-                                    mipmap: true
-                                }
-
-                                Rectangle {
-                                    visible: !cell.isSep && cell.modelData.running && root.showIndicators
-                                    width: 4; height: 4; radius: 2
-                                    color: root.dockDark ? Qt.rgba(1, 1, 1, 0.85) : Qt.rgba(0, 0, 0, 0.6)
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    y: cell.height + 3
-                                }
-
-                                // ── launch bounce ──
-                                // Bounces while the app launches. When the app opens, the bounce in progress finishes its landing, then a
-                                // couple of smaller bounces settle it back onto the Dock. Nothing plays while the Dock is tucked away.
-                                readonly property bool wantBounce: !cell.isSep && root.bounceOnLaunch && root.launching[cell.modelData.key] !== undefined
-                                property bool bounceShown: false          // a bounce was actually visible, so it deserves a settle
-                                function bounceStep() {
-                                    if (ui.tucked) return;
-                                    if (cell.wantBounce) { cell.bounceShown = true; if (!bounceAnim.running && !settleAnim.running) bounceAnim.start(); }
-                                    else if (cell.bounceShown && !bounceAnim.running && !settleAnim.running) { cell.bounceShown = false; settleAnim.start(); }
-                                }
-                                onWantBounceChanged: bounceStep()
-                                Connections {
-                                    target: ui
-                                    function onTuckedChanged() {
-                                        if (ui.tucked) {                       // dock slid away: drop the bounce, it must not poke out
-                                            bounceAnim.stop(); settleAnim.stop(); img.lift = 0; cell.bounceShown = false;
-                                        } else cell.bounceStep();
-                                    }
-                                }
-                                // something was just thrown into the Trash: the icon hops once and settles with a small bounce
-                                Connections {
-                                    target: ui
-                                    function onTrashKickChanged() { if (cell.modelData.special === "trash" && !ui.tucked) { trashHop.restart(); } }
-                                }
-                                SequentialAnimation {
-                                    id: trashHop
-                                    NumberAnimation { target: img; property: "lift"; to: root.iconSize * 0.30; duration: 150; easing.type: Easing.OutCubic }
-                                    NumberAnimation { target: img; property: "lift"; to: 0; duration: 420; easing.type: Easing.OutBounce }
-                                }
-
-                                // ── Empty Trash: a short shake and one hop ──
-                                Connections {
-                                    target: ui
-                                    function onTrashEmptyKickChanged() { if (cell.modelData.special === "trash" && !ui.tucked) trashEmpty.restart(); }
-                                }
-                                SequentialAnimation {
-                                    id: trashEmpty
-                                    NumberAnimation { target: img; property: "wob"; to: -7; duration: 70 }
-                                    NumberAnimation { target: img; property: "wob"; to: 7; duration: 110 }
-                                    NumberAnimation { target: img; property: "wob"; to: 0; duration: 80 }
-                                    NumberAnimation { target: img; property: "lift"; to: root.iconSize * 0.34; duration: 160; easing.type: Easing.OutCubic }
-                                    NumberAnimation { target: img; property: "lift"; to: 0; duration: 420; easing.type: Easing.OutBounce }
-                                }
-                                SequentialAnimation {
-                                    id: bounceAnim
-                                    NumberAnimation { target: img; property: "lift"; to: root.iconSize * 0.42
-                                                      duration: 280; easing.type: Easing.OutCubic }
-                                    NumberAnimation { target: img; property: "lift"; to: 0
-                                                      duration: 280; easing.type: Easing.InCubic }
-                                    onFinished: cell.bounceStep()              // goes again while still launching, otherwise settles
-                                }
-                                SequentialAnimation {
-                                    id: settleAnim
-                                    NumberAnimation { target: img; property: "lift"; to: root.iconSize * 0.16
-                                                      duration: 170; easing.type: Easing.OutQuad }
-                                    NumberAnimation { target: img; property: "lift"; to: 0
-                                                      duration: 170; easing.type: Easing.InQuad }
-                                    NumberAnimation { target: img; property: "lift"; to: root.iconSize * 0.06
-                                                      duration: 120; easing.type: Easing.OutQuad }
-                                    NumberAnimation { target: img; property: "lift"; to: 0
-                                                      duration: 120; easing.type: Easing.InQuad }
-                                    onFinished: cell.bounceStep()              // relaunched while settling: bounce again
-                                }
-
-                                // ── hover label ──
-                                // macOS Tahoe style: a heavily blurred Liquid Glass bubble with a pointer tail, light / dark with the system
-                                // appearance, sized from the Dock (see DockGlassPanel.qml). It is only built while it is shown.
-                                // The label is a whole glass bubble (3 canvases, a masked blur capture, a shadow). It used to be built for EVERY icon the
-                                // pointer crossed, so a fast sweep over many pinned apps built and tore down a bubble per icon (a hitch each): that was the
-                                // "laggy when the mouse moves a bit fast, worse with many apps". It now appears once the pointer rests on an icon for a moment.
-                                property bool hoverSettled: false
-                                Timer { id: tipDwell; interval: 90; running: ma.containsMouse && !cell.isSep; onTriggered: cell.hoverSettled = true }
-                                Connections { target: ma; function onContainsMouseChanged() { if (!ma.containsMouse) cell.hoverSettled = false; } }
-                                readonly property bool tipOn: root.showLabels && !cell.isSep && cell.hoverSettled && ma.containsMouse && !ma.pressed && !ui.menuOpen && !ui.dragging
-                                Loader {
-                                    id: tip
-                                    z: 10
-                                    opacity: cell.tipOn ? 1 : 0
-                                    Behavior on opacity { NumberAnimation { duration: 120 } }
-                                    active: cell.tipOn || opacity > 0
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    // (no explicit width / height: the Loader takes the bubble's size from it)
-                                    // the tail's tip sits just above the icon (above the magnified / bouncing icon, too)
-                                    y: cell.height - img.height - img.lift - height - Math.round(9 * root.labelK)
-                                    sourceComponent: DockGlassPanel {
-                                        id: lp
-                                        readonly property string title: cell.isSep ? "" : ((cell.modelData.kind === "win" && cell.modelData.tl && cell.modelData.tl.title) ? cell.modelData.tl.title : cell.modelData.name)
-                                        // a window cell names its window and, underneath, the app it belongs to
-                                        readonly property string sub: (!cell.isSep && cell.modelData.kind === "win" && cell.modelData.name && cell.modelData.name !== title) ? cell.modelData.name : ""
-                                        readonly property real fs: Math.max(9, Math.round(13 * k))
-                                        backdrop: glassBackdrop.item
-                                        live: root.liquidActive && glassBackdrop.item !== null
-                                        dark: root.darkMode
-                                        k: root.labelK
-                                        radius: Math.min(11.7 * k, bodyH / 2)
-                                        tailW: 21 * k
-                                        tailH: 5.8 * k
-                                        tailTipR: 2.4 * k
-                                        bodyH: sub !== "" ? 32 * k : 26 * k
-                                        width: Math.ceil(Math.max(tt.width, st.visible ? st.width : 0)) + 2 * Math.round(12 * k)
-
-                                        Text {
-                                            id: tt
-                                            text: lp.title
-                                            width: Math.min(implicitWidth, Math.round(320 * lp.k))
-                                            elide: Text.ElideRight
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            anchors.verticalCenter: parent.top
-                                            anchors.verticalCenterOffset: lp.sub !== "" ? 9.2 * lp.k : lp.bodyH / 2 + 0.5 * lp.k
-                                            color: lp.dark ? Qt.rgba(1, 1, 1, 0.92) : Qt.rgba(0, 0, 0, 0.86)
-                                            font.pixelSize: lp.fs
-                                            font.family: root.fontForWeight(Font.Normal, root.fontFamily)
-                                        }
-                                        Text {
-                                            id: st
-                                            visible: lp.sub !== ""
-                                            text: lp.sub
-                                            width: Math.min(implicitWidth, Math.round(320 * lp.k))
-                                            elide: Text.ElideRight
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            anchors.verticalCenter: parent.top
-                                            anchors.verticalCenterOffset: 22.4 * lp.k
-                                            color: lp.dark ? Qt.rgba(1, 1, 1, 0.60) : Qt.rgba(0, 0, 0, 0.58)
-                                            font.pixelSize: Math.max(8, Math.round(10.2 * lp.k))
-                                            font.family: root.fontForWeight(Font.Normal, root.fontFamily)
-                                        }
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: ma
-                                    visible: !cell.isSep
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    anchors.bottom: parent.bottom
-                                    anchors.bottomMargin: -root.bottomPad
-                                    width: cell.width
-                                    height: img.height + root.bottomPad
-                                    hoverEnabled: true
-                                    acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-                                    property real pressX: 0
-
-                                    property real pressY: 0
-                                    onPressed: mouse => {
-                                        if (mouse.button === Qt.LeftButton) {
-                                            var pp = ma.mapToItem(ui, mouse.x, mouse.y);
-                                            pressX = pp.x; pressY = pp.y;
-                                        }
-                                    }
-                                    onPositionChanged: mouse => {
-                                        if (!(pressedButtons & Qt.LeftButton) || cell.isSep) return;
-                                        var ap = ma.mapToItem(ui, mouse.x, mouse.y);
-                                        // pulled up out of the Dock → tear the icon off (any app icon, pinned or running)
-                                        if (ui.tearing) { ui.tearX = ap.x; ui.tearY = ap.y; return; }
-                                        if (pressY - ap.y > 56 && (cell.modelData.kind === "app" || cell.modelData.kind === "win") && !cell.modelData.special) {
-                                            var home = img.mapToItem(ui, img.width / 2, img.height / 2);
-                                            ui.tearX = ap.x; ui.tearY = ap.y;
-                                            ui.beginTear(cell.modelData, root.cellIconSrc(cell.modelData), home.x, home.y);
-                                            return;
-                                        }
-                                        if (!cell.canDrag) return;
-                                        var ax = ap.x;
-                                        if (!ui.dragging) {
-                                            if (Math.abs(ax - pressX) < 8) return;
-                                            ui.beginDrag(cell.index, cell.modelData.key, pressX, cell.width + root.spacing);
-                                        }
-                                        if (cell.isDragged) ui.dragUpdate(ax);
-                                    }
-                                    onReleased: mouse => {
-                                        if (ui.tearing) { ui.endTear(); return; }
-                                        if (ui.dragging && cell.isDragged) ui.endDrag();
-                                    }
-                                    onClicked: mouse => {
-                                        if (ui.justDragged) return;
-                                        if (mouse.button === Qt.RightButton) {
-                                            ui.menuCx = cell.mapToItem(ui, cell.width / 2, 0).x;
-                                            ui.menuModel = root.menuFor(cell.modelData);
-                                            ui.menuCell = cell;
-                                            ui.menuItem = cell.modelData;
-                                            ui.syncMenu();
-                                        } else {
-                                            root.activate(cell.modelData, mouse.button === Qt.MiddleButton);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    z: 50
-                    visible: ui.menuOpen
-                    enabled: ui.menuOpen
-                    acceptedButtons: Qt.AllButtons
-                    onPressed: ui.menuItem = null
-                }
-
-                // ── right-click menu ──
-                // Same Tahoe Liquid Glass bubble as the hover label: blurred, light / dark, pointer tail towards the icon, scaled with the
-                // Dock. Rows are 22 pt with capsule highlights, as in macOS 26.
-                DockGlassPanel {
-                    id: menu
-                    shadow: false
-                    z: 60
-                    visible: opacity > 0
-                    opacity: ui.menuOpen ? 1 : 0
-                    scale: ui.menuOpen ? 1 : 0.96
-                    transformOrigin: Item.Bottom
-                    Behavior on opacity { NumberAnimation { duration: 110 } }
-                    Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
-
-                    backdrop: glassBackdrop.item
-                    live: root.liquidActive && glassBackdrop.item !== null
-                    frozen: ui.menuOpen      // the menu's glass stops updating while it is open
-                    dark: root.darkMode
-                    k: root.labelK
-                    radius: 16 * k
-                    tailW: 24 * k
-                    tailH: 9 * k
-                    tailTipR: 3.6 * k
-                    readonly property real pad: Math.round(5 * k)
-
-                    width: ui.menuW
-                    bodyH: menuCol.height + 2 * pad
-                    x: Math.max(8, Math.min(ui.width - width - 8, ui.menuCx - width / 2))
-                    y: ui.menuIconTop >= 0 ? ui.menuIconTop - Math.round(10 * k) - height
-                                           : ui.height - root.margin - root.bgHeight - root.iconSize * (root.effMag - 1) - Math.round(10 * k) - height
-                    // The tail points at the icon the menu belongs to. Its position along the bubble is locked when the menu opens:
-                    // re-evaluating tailX while the menu follows its icon during magnification changed shapeKey on every frame,
-                    // repainting all of the bubble's canvases (blurred shadow included) on the CPU and causing severe magnification lag.
-                    tailX: ui.menuTailX >= 0 ? ui.menuTailX : width / 2
-
-                    Column {
-                        id: menuCol
-                        x: menu.pad
-                        y: menu.pad
-                        width: menu.width - 2 * menu.pad
-
-                        Repeater {
-                            model: ui.menuModel
-
-                            delegate: Item {
-                                id: mi
-                                required property var modelData
-                                readonly property bool isSep: modelData.kind === "sep"
-                                readonly property bool off: !isSep && modelData.disabled === true
-                                readonly property bool armedNow: !isSep && modelData.confirm === true && ui.armed === modelData.label
-                                width: menuCol.width
-                                height: isSep ? Math.round(11 * menu.k) : Math.round(22 * menu.k)
-
-                                Rectangle {
-                                    visible: mi.isSep
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width
-                                    height: 1
-                                    color: menu.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
-                                }
-                                Rectangle {
-                                    visible: !mi.isSep && !mi.off && mia.containsMouse
-                                    anchors.fill: parent
-                                    radius: Math.round(8 * menu.k)          // softly rounded selection
-                                    color: mi.armedNow ? "#FF453A" : root.accent
-                                }
-                                Text {
-                                    visible: !mi.isSep
-                                    x: Math.round(11 * menu.k)
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: parent.width - 2 * Math.round(11 * menu.k)
-                                    elide: Text.ElideRight
-                                    text: mi.isSep ? "" : (mi.armedNow ? I18n.tr("Click again to confirm") : I18n.tr(mi.modelData.label))
-                                    color: (!mi.isSep && !mi.off && mia.containsMouse) ? "white"
-                                         : (mi.off ? (menu.dark ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(0, 0, 0, 0.28))
-                                                   : (menu.dark ? Qt.rgba(1, 1, 1, 0.92) : Qt.rgba(0, 0, 0, 0.86)))
-                                    font.pixelSize: Math.max(9, Math.round(13 * menu.k))
-                                    font.family: root.fontForWeight(Font.Normal, root.fontFamily)
-                                }
-                                MouseArea {
-                                    id: mia
-                                    anchors.fill: parent
-                                    enabled: !mi.isSep && !mi.off
-                                    hoverEnabled: true
-                                    onContainsMouseChanged: if (!containsMouse && ui.armed === mi.modelData.label) ui.armed = ""
-                                    onClicked: {
-                                        if (mi.modelData.confirm === true && ui.armed !== mi.modelData.label) { ui.armed = mi.modelData.label; return; }
-                                        var run = mi.modelData.run;
-                                        ui.menuItem = null;
-                                        if (run) run();
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    DrizzleDock {
+        id: drizzleDock
+        host: root
+        hub: root.hub
+        bar: root.bar
+        config: root.drizzleConfig
+        configRev: root.drizzleRev
     }
 }
