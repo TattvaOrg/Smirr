@@ -2259,6 +2259,20 @@ Scope {
                     }
                     SRow {
                         t: pal
+                        visible: dPane.curBar.theme === "glass"
+                        title: I18n.tr("Liquid glass effect") + " (" + Math.round((dPane.curBar.liquid_glass_strength !== undefined ? dPane.curBar.liquid_glass_strength : 1.0) * 100) + "%)"
+                        subtitle: I18n.tr("Adjust refraction, dispersion, and edge highlight intensity")
+                        SSlider {
+                            t: pal
+                            from: 0.0; to: 2.0; stepSize: 0.05
+                            value: dPane.curBar.liquid_glass_strength !== undefined ? dPane.curBar.liquid_glass_strength : 1.0
+                            leftLabel: I18n.tr("Subtle"); rightLabel: I18n.tr("Strong")
+                            resetValue: 1.0
+                            onMoved: v => root.updateDrizzleBar(dPane.curBar.id, { liquid_glass_strength: Math.round(v * 100) / 100 })
+                        }
+                    }
+                    SRow {
+                        t: pal
                         title: I18n.tr("Glass icon mode")
                         subtitle: I18n.tr("Render app icons as inverse frosted glass tiles")
                         SSegmented {
@@ -2304,7 +2318,7 @@ Scope {
                             t: pal; from: 0; to: 64; stepSize: 1
                             value: dPane.curBar.bottom_margin
                             leftLabel: I18n.tr("Flush"); rightLabel: I18n.tr("Floating")
-                            resetValue: 10
+                            resetValue: 4
                             onMoved: v => root.updateDrizzleBar(dPane.curBar.id, { bottom_margin: Math.round(v) })
                         }
                     }

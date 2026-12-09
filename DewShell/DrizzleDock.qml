@@ -17,6 +17,12 @@ Item {
 
     property var config: DC.defaultConfig()
     property int configRev: 0
+    property int toplevelRev: 0
+
+    Connections {
+        target: ToplevelManager.toplevels
+        function onValuesChanged() { dRoot.toplevelRev++; }
+    }
 
     // Glass icon shader (.qsb)
     readonly property string glassIconSrc: decodeURIComponent(Qt.resolvedUrl("glassicon.frag").toString().replace("file://", ""))
@@ -117,7 +123,7 @@ Item {
 
     function buildBarItems(barCfg) {
         if (!host || !barCfg) return [];
-        var _ = host.rev + dRoot.configRev;
+        var _ = (host.rev || 0) + dRoot.configRev + dRoot.toplevelRev;
         var pinned = (barCfg.pinned_apps && barCfg.pinned_apps.length > 0)
             ? barCfg.pinned_apps
             : ((dRoot.config && dRoot.config.pinned_apps) ? dRoot.config.pinned_apps : []);
@@ -379,7 +385,7 @@ Item {
 
             readonly property real iconSz: barCfg.icon_size || 48
             readonly property real spacingPx: barCfg.icon_spacing !== undefined ? barCfg.icon_spacing : 10
-            readonly property real marginPx: barCfg.bottom_margin !== undefined ? barCfg.bottom_margin : 10
+            readonly property real marginPx: barCfg.bottom_margin !== undefined ? barCfg.bottom_margin : 4
             readonly property real magScale: (barCfg.magnification_enabled && dRoot.allowAnimations) ? (barCfg.magnification_scale || 1.55) : 1.0
             readonly property real magRad: barCfg.magnification_radius || 88
             readonly property real animMult: dRoot.allowAnimations ? (1.0 / Math.max(0.25, barCfg.animation_speed || 1.0)) : 0.0
@@ -423,6 +429,7 @@ Item {
             }
 
             readonly property bool smartShouldHide: {
+                var _ = dRoot.toplevelRev + (dRoot.host ? dRoot.host.rev : 0);
                 if (barCfg.visibility !== "smart-hide") return false;
                 var tls = ToplevelManager.toplevels ? ToplevelManager.toplevels.values : [];
                 return tls.length > 0;
@@ -609,10 +616,11 @@ Item {
                             property real pad: dg.padPx
                             property real radius: dockPill.cornerR
                             property real bezel: Math.min(Math.min(dockPill.width, dockPill.height) * 0.36, 26)
-                            property real thickness: 30 * (dRoot.host ? dRoot.host.glassLiquid : 1.0)
-                            property real dispersion: 0.06 * (dRoot.host ? dRoot.host.glassLiquid : 1.0)
-                            property real magnify: 0.08 * (dRoot.host ? dRoot.host.glassLiquid : 1.0)
-                            property real rim: (dRoot.host ? dRoot.host.glassRim : 1.0) * 0.22
+                            readonly property real glassStr: barCfg.liquid_glass_strength !== undefined ? barCfg.liquid_glass_strength : 1.0
+                            property real thickness: 30 * (dRoot.host ? dRoot.host.glassLiquid : 1.0) * glassStr
+                            property real dispersion: 0.06 * (dRoot.host ? dRoot.host.glassLiquid : 1.0) * glassStr
+                            property real magnify: 0.08 * (dRoot.host ? dRoot.host.glassLiquid : 1.0) * glassStr
+                            property real rim: (dRoot.host ? dRoot.host.glassRim : 1.0) * 0.22 * glassStr
                             property real grain: (dRoot.host ? dRoot.host.glassGrain : 0.2) * 0.3
                             property real blurPx: 1.5
                             property real tintMix: (dRoot.host ? dRoot.host.glassOpacity : 0.42) * 0.55

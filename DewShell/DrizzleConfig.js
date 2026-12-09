@@ -33,8 +33,9 @@ function defaultBar(id, name) {
         bounce_enabled: true,
         drag_reorder_enabled: true,
         animation_speed: 1.0,
-        bottom_margin: 10,
+        bottom_margin: 4,
         icon_spacing: 10,
+        liquid_glass_strength: 1.0,
         glass_icon_mode: "off",         // off | inverse
         applets: [],                    // ["app-launcher", "system-monitor", "clock"]
         pinned_apps: []
@@ -57,8 +58,9 @@ function defaultConfig() {
         bounce_enabled: true,
         drag_reorder_enabled: true,
         animation_speed: 1.0,
-        bottom_margin: 10,
+        bottom_margin: 4,
         icon_spacing: 10,
+        liquid_glass_strength: 1.0,
         glass_icon_mode: "off",
         applets: [],
         pinned_apps: [],
@@ -120,8 +122,9 @@ function normalizeBar(raw, idx) {
     d.bounce_enabled = raw.bounce_enabled !== undefined ? !!raw.bounce_enabled : true;
     d.drag_reorder_enabled = raw.drag_reorder_enabled !== undefined ? !!raw.drag_reorder_enabled : true;
     d.animation_speed = clampNum(raw.animation_speed, 0.25, 3.0, 1.0);
-    d.bottom_margin = clampNum(raw.bottom_margin, 0, 64, 10);
+    d.bottom_margin = clampNum(raw.bottom_margin, 0, 64, 4);
     d.icon_spacing = clampNum(raw.icon_spacing, 0, 32, 10);
+    d.liquid_glass_strength = clampNum(raw.liquid_glass_strength, 0.0, 2.0, 1.0);
     d.glass_icon_mode = normalizeEnum(raw.glass_icon_mode, ["off", "inverse"], "off");
     d.applets = Array.isArray(raw.applets)
         ? raw.applets.filter(function(a) { return a === "app-launcher" || a === "system-monitor" || a === "clock"; })
@@ -287,8 +290,9 @@ function parseToml(text) {
     cfg.bounce_enabled = rawCfg.bounce_enabled !== undefined ? !!rawCfg.bounce_enabled : true;
     cfg.drag_reorder_enabled = rawCfg.drag_reorder_enabled !== undefined ? !!rawCfg.drag_reorder_enabled : true;
     cfg.animation_speed = clampNum(rawCfg.animation_speed, 0.25, 3.0, 1.0);
-    cfg.bottom_margin = clampNum(rawCfg.bottom_margin, 0, 64, 10);
+    cfg.bottom_margin = clampNum(rawCfg.bottom_margin, 0, 64, 4);
     cfg.icon_spacing = clampNum(rawCfg.icon_spacing, 0, 32, 10);
+    cfg.liquid_glass_strength = clampNum(rawCfg.liquid_glass_strength, 0.0, 2.0, 1.0);
     cfg.glass_icon_mode = normalizeEnum(rawCfg.glass_icon_mode, ["off", "inverse"], "off");
     cfg.applets = Array.isArray(rawCfg.applets)
         ? rawCfg.applets.filter(function(a) { return a === "app-launcher" || a === "system-monitor" || a === "clock"; })
@@ -345,6 +349,7 @@ function serializeToml(cfg) {
     lines.push("animation_speed = " + tomlNum(c.animation_speed));
     lines.push("bottom_margin = " + tomlNum(c.bottom_margin));
     lines.push("icon_spacing = " + tomlNum(c.icon_spacing));
+    lines.push("liquid_glass_strength = " + tomlNum(c.liquid_glass_strength));
     lines.push("glass_icon_mode = " + tomlStr(c.glass_icon_mode));
     lines.push("applets = " + tomlStrArray(c.applets));
     lines.push("pinned_apps = " + tomlStrArray(c.pinned_apps));
@@ -382,6 +387,7 @@ function serializeToml(cfg) {
             lines.push("animation_speed = " + tomlNum(b.animation_speed));
             lines.push("bottom_margin = " + tomlNum(b.bottom_margin));
             lines.push("icon_spacing = " + tomlNum(b.icon_spacing));
+            lines.push("liquid_glass_strength = " + tomlNum(b.liquid_glass_strength));
             lines.push("glass_icon_mode = " + tomlStr(b.glass_icon_mode));
             lines.push("applets = " + tomlStrArray(b.applets));
             lines.push("pinned_apps = " + tomlStrArray(b.pinned_apps));
