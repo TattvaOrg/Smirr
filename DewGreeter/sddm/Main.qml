@@ -1,5 +1,5 @@
 // Dew SDDM Theme (Qt6 / SddmComponents 2.0) — macOS Tahoe-style Liquid Glass login screen,
-// matching DewLock's profile avatar and password pill.
+// matching DewLock/LockScreen.qml and synced Lock Screen settings.
 import QtQuick
 import QtQuick.Effects
 import SddmComponents 2.0
@@ -12,10 +12,30 @@ Rectangle {
 
     readonly property real u: Math.max(0.85, Math.min(1.25, height / 1080))
 
-    property string wallpaperPath: (config && config.wallpaper) ? String(config.wallpaper) : ""
-    property string avatarPath: (config && config.avatar) ? String(config.avatar) : ""
-    property bool use24h: !(config && String(config.use24h) === "false")
-    property color accent: (config && config.accent) ? String(config.accent) : "#0A84FF"
+    // Synced Lock Screen settings written by dew-greeter-sync to /var/lib/dew-greeter/sddm/Settings.qml
+    Loader {
+        id: syncedLoader
+        source: "file:///var/lib/dew-greeter/sddm/Settings.qml"
+        onLoaded: {
+            if (item && item.language && item.language !== "auto" && item.language !== "null") {
+                Qt.uiLanguage = String(item.language);
+            }
+        }
+    }
+    readonly property var synced: syncedLoader.status === Loader.Ready ? syncedLoader.item : null
+
+    readonly property string wallpaperPath: {
+        if (synced && synced.wallpaper) return String(synced.wallpaper);
+        return (config && config.wallpaper) ? String(config.wallpaper) : "";
+    }
+    readonly property string avatarPath: {
+        var cur = currentUserName();
+        if (synced && synced.avatar && (!synced.user || String(synced.user) === cur))
+            return String(synced.avatar);
+        return (config && config.avatar) ? String(config.avatar) : "";
+    }
+    readonly property bool use24h: synced ? Boolean(synced.use24h) : !(config && String(config.use24h) === "false")
+    readonly property color accent: (synced && synced.accent) ? String(synced.accent) : ((config && config.accent) ? String(config.accent) : "#0A84FF")
 
     property int userIdx: Math.max(0, userModel ? userModel.lastIndex : 0)
     property int sessionIdx: 0
@@ -105,37 +125,111 @@ Rectangle {
         }
     }
 
-    Timer { id: clockTimer; interval: 1000; running: true; repeat: true; onTriggered: root.now = new Date() }
+    Timer { id: clockTimer; interval: 1000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.now = new Date() }
     Timer { id: msgClearTimer; interval: 3500; onTriggered: root.message = "" }
 
     FontLoader { id: uiFont; source: Qt.resolvedUrl("fonts/OpenRunde-Regular.otf") }
     FontLoader { id: uiBold; source: Qt.resolvedUrl("fonts/OpenRunde-Semibold.otf") }
-    readonly property string fam: uiFont.status === FontLoader.Ready ? uiFont.name : "sans-serif"
+    readonly property string fam: uiFont.status === FontLoader.Ready ? uiFont.name : "Open Runde"
     readonly property string famBold: uiBold.status === FontLoader.Ready ? uiBold.name : fam
 
-    // Background wallpaper + subtle ambient gradient
-    Rectangle {
-        anchors.fill: parent
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "#0d1322" }
-            GradientStop { position: 0.55; color: "#152036" }
-            GradientStop { position: 1.0; color: "#0b0e17" }
+    // ── clock style (Settings -> Lock Screen -> Clock, matching DewLock/LockScreen.qml) ──
+    readonly property var ckCfg: (synced && synced.clock && typeof synced.clock === "object") ? synced.clock : ({})
+    readonly property string ckFont: ["rounded", "serif", "inter"].indexOf(ckCfg.f) >= 0 ? ckCfg.f : "rounded"
+    readonly property bool ckFontOk: {
+        var want = ckFont === "serif" ? "Noto Serif Display" : (ckFont === "inter" ? "Open Runde" : "Nunito");
+        return Qt.fontFamilies().indexOf(want) >= 0;
+    }
+    readonly property string ckFamily: !ckFontOk ? fam
+        : (ckFont === "serif" ? "Noto Serif Display" : (ckFont === "inter" ? fam : "Nunito"))
+    readonly property int ckWeight: (typeof ckCfg.w === "number" && ckCfg.w >= 100 && ckCfg.w <= 1000) ? ckCfg.w : 680
+    readonly property bool ckGlass: ckCfg.m !== "solid"
+    readonly property real ckIntensity: typeof ckCfg.i === "number" ? Math.max(0, Math.min(1, ckCfg.i))
+                                       : (ckCfg.m === "liquid" ? 0.12 : (ckCfg.m === "solid" ? 0.8 : 0.6))
+    readonly property color ckTint: (typeof ckCfg.c === "string" && ckCfg.c !== "") ? ckCfg.c : "#FFFFFF"
+    readonly property bool ckShortDate: ckCfg.d === "short"
+    readonly property real ckBase: (ckFont === "serif" ? 168 : (ckFont === "rounded" ? 176 : 172))
+                                   * (ckWeight < 330 ? 1.12 : 1.0)
+    readonly property real clockPx: ckBase * u
+    readonly property real clockWght: Math.max(100, Math.min(1000, ckWeight))
+
+    // Light on glass follows the pointer
+    HoverHandler { id: lightHover }
+    property real lightX: -0.6
+    property real lightY: -0.8
+    Behavior on lightX { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
+    Behavior on lightY { NumberAnimation { duration: 900; easing.type: Easing.OutCubic } }
+    Timer {
+        interval: 80; repeat: true; running: lightHover.hovered && root.ckGlass
+        onTriggered: {
+            var c = clock.mapToItem(root, clock.width / 2, clock.height / 2);
+            var dx = c.x - lightHover.point.position.x, dy = c.y - lightHover.point.position.y;
+            var l = Math.sqrt(dx * dx + dy * dy) || 1;
+            root.lightX = -dx / l; root.lightY = Math.min(-0.25, -dy / l);
         }
     }
 
-    Image {
-        id: wallImg
+    // ── scene: wallpaper + top/bottom vignette (refracted by glassTex) ──
+    Item {
+        id: scene
         anchors.fill: parent
-        source: root.wallpaperPath !== "" ? ("file://" + root.wallpaperPath) : ""
-        cache: false
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: false
-        visible: status === Image.Ready
+
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#0d1322" }
+                GradientStop { position: 0.55; color: "#152036" }
+                GradientStop { position: 1.0; color: "#0b0e17" }
+            }
+        }
+
+        Image {
+            id: wallImg
+            anchors.fill: parent
+            source: root.wallpaperPath !== "" ? ("file://" + root.wallpaperPath) : ""
+            cache: false
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: false
+            visible: status === Image.Ready
+        }
+
+        // Top/bottom vignette so white text always reads, matching DewLock/LockScreen.qml
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.22) }
+                GradientStop { position: 0.35; color: Qt.rgba(0, 0, 0, 0.0) }
+                GradientStop { position: 0.72; color: Qt.rgba(0, 0, 0, 0.0) }
+                GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.30) }
+            }
+        }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: "#22000000"
+    // Shared, pre-blurred copy of the scene refracted by Liquid Glass clock and pills
+    ShaderEffectSource {
+        id: sceneTex
+        sourceItem: scene
+        live: true
+        visible: false
+        textureSize: Qt.size(Math.max(1, Math.round(root.width / 2)), Math.max(1, Math.round(root.height / 2)))
+    }
+    MultiEffect {
+        id: sceneBlurFx
+        source: sceneTex
+        width: sceneTex.textureSize.width; height: sceneTex.textureSize.height
+        blurEnabled: true
+        blurMax: 32
+        blur: 0.35
+        autoPaddingEnabled: false
+        visible: false
+    }
+    ShaderEffectSource {
+        id: glassTex
+        sourceItem: sceneBlurFx
+        live: true
+        visible: false
+        mipmap: true
+        smooth: true
     }
 
     // Click-away overlay when session menu is open
@@ -149,24 +243,26 @@ Rectangle {
         }
     }
 
-    // Top-right session selector pill + dropdown menu
+    // Top-left session selector pill + dropdown menu
     Item {
         id: sessionPicker
         z: 10
         anchors.top: parent.top
-        anchors.right: parent.right
+        anchors.left: parent.left
         anchors.margins: 28 * root.u
         width: sessPill.width
         height: sessPill.height
 
-        Rectangle {
+        Item {
             id: sessPill
             height: 32 * root.u
             width: sessRow.implicitWidth + 24 * root.u
-            radius: height / 2
-            color: sessMa.containsMouse || root.sessionMenuOpen ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.14)
-            border.width: 1
-            border.color: Qt.rgba(1, 1, 1, 0.26)
+
+            Glass {
+                anchors.fill: parent
+                src: glassTex; frame: root
+                cornerR: height / 2; thickness: 14; tint: sessMa.containsMouse || root.sessionMenuOpen ? 0.45 : 0.30; shadowAmt: 0.35
+            }
 
             Row {
                 id: sessRow
@@ -206,7 +302,7 @@ Rectangle {
             visible: root.sessionMenuOpen && sessionModel && sessionModel.rowCount() > 0
             anchors.top: sessPill.bottom
             anchors.topMargin: 8 * root.u
-            anchors.right: sessPill.right
+            anchors.left: sessPill.left
             width: 220 * root.u
             height: sessMenuCol.implicitHeight + 12 * root.u
             radius: 14 * root.u
@@ -280,32 +376,124 @@ Rectangle {
         }
     }
 
-    // Center-top macOS Tahoe clock
-    Column {
+    // ── Center-top Liquid Glass clock (matching DewLock/LockScreen.qml) ──
+    Item {
+        id: clock
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: parent.top
-        anchors.topMargin: Math.round(parent.height * 0.12)
-        spacing: 4 * root.u
+        y: Math.round(0.075 * root.height)
+        width: Math.max(dateTxt.implicitWidth, timeItem.width)
+        height: dateTxt.implicitHeight + timeItem.y - dateTxt.height + timeItem.height
 
-        Text {
+        MorphText {
+            id: dateTxt
+            horizontalAlignment: Text.AlignHCenter
+            renderType: Text.NativeRendering
             anchors.horizontalCenter: parent.horizontalCenter
-            text: Qt.formatDate(root.now, "dddd, MMMM d")
-            color: "#e6edf7"
-            font.family: root.famBold
-            font.pixelSize: 22 * root.u
+            text: Qt.locale().toString(root.now, root.ckShortDate ? "ddd MMM d" : "dddd, MMMM d")
+            color: Qt.rgba(1, 1, 1, 0.92)
+            font.family: root.ckFont === "serif" && root.ckFontOk ? "Noto Serif Display" : root.fam
+            font.pixelSize: (root.ckShortDate ? 23 : 25) * root.u
+            font.weight: Font.DemiBold
+            layer.enabled: true
+            layer.effect: MultiEffect { shadowEnabled: true; shadowBlur: 0.6; shadowOpacity: 0.25; shadowVerticalOffset: 1 }
         }
 
-        Text {
+        Item {
+            id: timeItem
+            anchors.top: dateTxt.bottom
+            anchors.topMargin: -14 * root.u
             anchors.horizontalCenter: parent.horizontalCenter
-            text: root.use24h ? Qt.formatTime(root.now, "HH:mm") : Qt.formatTime(root.now, "h:mm")
-            color: "#ffffff"
-            font.family: root.famBold
-            font.pixelSize: 96 * root.u
-            font.letterSpacing: -2
+            width: timeTxt.implicitWidth + 40
+            height: timeTxt.implicitHeight
+            readonly property real mp: Math.max(48 * root.u, root.clockPx * 0.5)
+
+            MorphText {
+                id: timeTxt
+                anchors.centerIn: parent
+                horizontalAlignment: Text.AlignHCenter
+                duration: 560
+                useBlur: false
+                animateWidth: false
+                stretch: false
+                scaleIn: 1.03; scaleOut: 0.97
+                text: root.use24h ? Qt.formatTime(root.now, "H:mm") : ((root.now.getHours() % 12) || 12) + Qt.formatTime(root.now, ":mm")
+                color: "white"
+                font.family: root.ckFamily
+                font.pixelSize: root.clockPx
+                font.weight: Font.Bold
+                font.variableAxes: ({ "wght": root.clockWght })
+                font.letterSpacing: (root.ckWeight < 330 ? 0 : -1.5) * root.u
+                renderType: Text.QtRendering
+                visible: false
+            }
+            ShaderEffectSource {
+                id: timeMaskRaw
+                sourceItem: timeTxt; hideSource: true; visible: false; smooth: true
+                sourceRect: Qt.rect(-timeItem.mp, -timeItem.mp, timeTxt.width + 2 * timeItem.mp, timeTxt.height + 2 * timeItem.mp)
+            }
+            MultiEffect {
+                id: timeMaskFx
+                width: timeMaskRaw.sourceRect.width; height: timeMaskRaw.sourceRect.height
+                source: timeMaskRaw
+                blurEnabled: true; blurMax: 48; blur: timeTxt.morphBlur
+                autoPaddingEnabled: false
+                visible: false
+            }
+            ShaderEffectSource { id: timeMask; sourceItem: timeMaskFx; visible: false; smooth: true }
+            MultiEffect {
+                id: timeHeightFx
+                width: timeMaskFx.width; height: timeMaskFx.height
+                source: timeMask
+                blurEnabled: true; blurMax: 16
+                blur: Math.max(0.12, Math.min(0.6, root.clockPx * (root.ckWeight < 330 ? 0.02 : 0.04) / 16))
+                autoPaddingEnabled: false
+                visible: false
+            }
+            ShaderEffectSource { id: timeHeight; sourceItem: timeHeightFx; visible: false; smooth: true }
+            MultiEffect {
+                x: timeTxt.x - timeItem.mp; y: timeTxt.y - timeItem.mp + 8 * root.u
+                width: timeMaskFx.width; height: timeMaskFx.height
+                source: timeMask
+                blurEnabled: true; blurMax: 64; blur: 1.0
+                colorization: 1.0; colorizationColor: "black"; brightness: -1.0
+                opacity: root.ckGlass ? 0.22 : 0.12
+                Behavior on opacity { NumberAnimation { duration: 500 } }
+            }
+            ShaderEffect {
+                id: timeGlass
+                x: timeTxt.x - timeItem.mp; y: timeTxt.y - timeItem.mp
+                width: timeMaskFx.width; height: timeMaskFx.height
+                fragmentShader: Qt.resolvedUrl("glasstext.frag.qsb")
+                readonly property point fp: { root.clockPx; clock.y; clock.x; timeItem.x; timeTxt.x; timeTxt.width; return timeGlass.mapToItem(root, 0, 0); }
+                property variant src: glassTex
+                property variant mask: timeMask
+                property variant hmap: timeHeight
+                property vector2d itemSize: Qt.vector2d(width, height)
+                property vector2d srcSize: Qt.vector2d(root.width, root.height)
+                property vector2d srcOffset: Qt.vector2d(fp.x, fp.y)
+                property real mode: root.ckGlass ? 1 : 0
+                property real intensity: root.ckGlass ? root.ckIntensity : 0.55 + 0.4 * root.ckIntensity
+                property real refract: (6 + 4 * (1 - root.ckIntensity)) * root.u
+                property real bevel: 4.5
+                property color tint: root.ckTint
+                property vector2d lightDir: Qt.vector2d(root.lightX, root.lightY)
+                Behavior on mode { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } }
+                Behavior on intensity { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } }
+                Behavior on tint { ColorAnimation { duration: 500 } }
+                onStatusChanged: if (status === ShaderEffect.Error) console.log("[dew-sddm] clock shader:", log)
+            }
+            // Fallback when the shader is unavailable
+            Text {
+                visible: timeGlass.status === ShaderEffect.Error
+                anchors.fill: timeTxt
+                text: timeTxt.text; font: timeTxt.font
+                horizontalAlignment: Text.AlignHCenter
+                color: Qt.rgba(1, 1, 1, 0.85)
+            }
         }
     }
 
-    // Center-bottom profile + password pill (matching DewLock/LockScreen.qml)
+    // ── Center-bottom profile + password pill (matching DewLock/LockScreen.qml) ──
     Column {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
@@ -315,7 +503,7 @@ Rectangle {
         // Avatar
         Item {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 92 * root.u
+            width: 70 * root.u
             height: width
             scale: (passInput.activeFocus || passInput.text.length > 0) ? 1.0 : 0.94
             Behavior on scale { NumberAnimation { duration: 650; easing.type: Easing.OutQuint } }
@@ -330,7 +518,7 @@ Rectangle {
                     text: root.currentUserDisplay().charAt(0).toUpperCase()
                     color: "white"
                     font.family: root.famBold
-                    font.pixelSize: 38 * root.u
+                    font.pixelSize: 30 * root.u
                     font.weight: Font.DemiBold
                 }
             }
@@ -348,6 +536,7 @@ Rectangle {
                 id: avatarImg
                 anchors.fill: parent
                 source: root.currentUserIcon()
+                cache: false
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 smooth: true
@@ -373,7 +562,7 @@ Rectangle {
 
             MouseArea {
                 anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
+                cursorShape: (userModel && userModel.rowCount() > 1) ? Qt.PointingHandCursor : Qt.ArrowCursor
                 onClicked: {
                     if (userModel && userModel.rowCount() > 1) {
                         root.userIdx = (root.userIdx + 1) % userModel.rowCount();
@@ -435,20 +624,11 @@ Rectangle {
                 function onFailsChanged() { if (root.fails > 0) shake.restart(); }
             }
 
-            // Glass pill backdrop
-            Rectangle {
+            // Liquid Glass pill backdrop (matching DewLock/LockScreen.qml)
+            Glass {
                 anchors.fill: parent
-                radius: height / 2
-                color: Qt.rgba(1, 1, 1, 0.18)
-                border.width: 1
-                border.color: passInput.activeFocus ? Qt.rgba(1, 1, 1, 0.42) : Qt.rgba(1, 1, 1, 0.25)
-                layer.enabled: true
-                layer.effect: MultiEffect {
-                    shadowEnabled: true
-                    shadowBlur: 0.65
-                    shadowOpacity: 0.35
-                    shadowVerticalOffset: 4
-                }
+                src: glassTex; frame: root
+                cornerR: height / 2; thickness: 18; tint: 0.50; shadowAmt: 0.4
             }
 
             // Hidden TextInput capturing keyboard input
@@ -469,6 +649,14 @@ Rectangle {
                 hoverEnabled: true
                 cursorShape: Qt.IBeamCursor
                 onPressed: passInput.forceActiveFocus()
+            }
+
+            ContourGlow {
+                cornerR: pwBox.height / 2
+                hovered: pwMa.containsMouse || pwBox.pressed
+                boost: pwBox.pressed ? 1.6 : 1.0
+                at: pwMa.containsMouse ? Qt.point(pwMa.mouseX, pwMa.mouseY) : Qt.point(pwBox.width / 2, 0)
+                glowColor: "white"
             }
 
             // Placeholder
@@ -621,14 +809,17 @@ Rectangle {
                 { label: "Restart", act: "reboot" },
                 { label: "Shut Down", act: "poweroff" }
             ]
-            delegate: Rectangle {
+            delegate: Item {
                 required property var modelData
                 height: 28 * root.u
                 width: btnTxt.implicitWidth + 24 * root.u
-                radius: height / 2
-                color: btnMa.containsMouse ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.12)
-                border.width: 1
-                border.color: Qt.rgba(1, 1, 1, 0.22)
+
+                Glass {
+                    anchors.fill: parent
+                    src: glassTex; frame: root
+                    cornerR: height / 2; thickness: 12; tint: btnMa.containsMouse ? 0.45 : 0.28; shadowAmt: 0.3
+                }
+
                 Text {
                     id: btnTxt
                     anchors.centerIn: parent

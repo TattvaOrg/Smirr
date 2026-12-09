@@ -172,7 +172,9 @@ ShellRoot {
     Process {
         running: true
         command: ["sh", "-c",
-            "p=$(jq -r '.wallpaperPath // empty' \"$HOME/.config/dewbar/settings.json\" 2>/dev/null); "
+            "p=\"${DEWLOCK_WALLPAPER:-}\"; "
+            + "[ -f \"$p\" ] || p=$(jq -r '.lockWallpaper // empty' \"$HOME/.config/dewbar/settings.json\" 2>/dev/null); "
+            + "[ -f \"$p\" ] || p=$(jq -r '.wallpaperPath // empty' \"$HOME/.config/dewbar/settings.json\" 2>/dev/null); "
             + "[ -f \"$p\" ] || p=$(jq -r '.wallpaperPath // empty' \"$HOME/.config/dewdock/settings.json\" 2>/dev/null); "
             + "[ -f \"$p\" ] || p=$(awww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1); "
             + "printf '%s\\n' \"$p\"; "
