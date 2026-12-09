@@ -60,6 +60,8 @@ accent=$(jq -r '.accent // "#0A84FF"' "$S" 2>/dev/null); accent="${accent:-#0A84
 avatar_sz=$(jq -r '.loginAvatarSize // 70' "$S" 2>/dev/null); [ -n "$avatar_sz" ] && [ "$avatar_sz" -ge 40 ] 2>/dev/null || avatar_sz=70
 pw_w=$(jq -r '.loginPasswordWidth // 210' "$S" 2>/dev/null); [ -n "$pw_w" ] && [ "$pw_w" -ge 120 ] 2>/dev/null || pw_w=210
 pw_r=$(jq -r '.loginPasswordRadius // 18' "$S" 2>/dev/null); [ -n "$pw_r" ] && [ "$pw_r" -ge 0 ] 2>/dev/null || pw_r=18
+show_clk=$(jq -r 'if .loginShowClock == false then "false" else "true" end' "$S" 2>/dev/null); [ "$show_clk" = false ] || show_clk=true
+btm_off=$(jq -r '.loginBottomOffset // 0' "$S" 2>/dev/null); [ -n "$btm_off" ] && [ "$btm_off" -ge 0 ] 2>/dev/null || btm_off=0
 clock=$(jq -c '{
   f: (.loginClockFont // .lockClockFont),
   w: (.loginClockWeight // .lockClockWeight),
@@ -102,8 +104,9 @@ if [ -d "$R/sddm" ] && [ -w "$R/sddm" ]; then
     jq -n --arg user "$U" --arg name "$name" --arg avatar "$avatar" --arg wallpaper "$sddm_wall" \
           --argjson use24h "$h" --arg lang "$lang" --arg accent "$accent" \
           --argjson avatarSize "$avatar_sz" --argjson passwordWidth "$pw_w" --argjson passwordRadius "$pw_r" \
+          --argjson showClock "$show_clk" --argjson bottomOffset "$btm_off" \
           --argjson clock "$clock" \
-          '"import QtQuick\nQtObject {\n    readonly property string user: \($user | tojson)\n    readonly property string name: \($name | tojson)\n    readonly property string avatar: \($avatar | tojson)\n    readonly property string wallpaper: \($wallpaper | tojson)\n    readonly property bool use24h: \($use24h)\n    readonly property string language: \($lang | tojson)\n    readonly property string accent: \($accent | tojson)\n    readonly property int avatarSize: \($avatarSize)\n    readonly property int passwordWidth: \($passwordWidth)\n    readonly property int passwordRadius: \($passwordRadius)\n    readonly property var clock: (\($clock | tojson))\n}"' \
+          '"import QtQuick\nQtObject {\n    readonly property string user: \($user | tojson)\n    readonly property string name: \($name | tojson)\n    readonly property string avatar: \($avatar | tojson)\n    readonly property string wallpaper: \($wallpaper | tojson)\n    readonly property bool use24h: \($use24h)\n    readonly property string language: \($lang | tojson)\n    readonly property string accent: \($accent | tojson)\n    readonly property int avatarSize: \($avatarSize)\n    readonly property int passwordWidth: \($passwordWidth)\n    readonly property int passwordRadius: \($passwordRadius)\n    readonly property bool showClock: \($showClock)\n    readonly property int bottomOffset: \($bottomOffset)\n    readonly property var clock: (\($clock | tojson))\n}"' \
         -r > "$R/sddm/Settings.qml.new" 2>/dev/null \
         && mv -f "$R/sddm/Settings.qml.new" "$R/sddm/Settings.qml" 2>/dev/null \
         && chmod 644 "$R/sddm/Settings.qml" 2>/dev/null || true

@@ -39,6 +39,8 @@ Rectangle {
     readonly property real avatarPx: (synced && typeof synced.avatarSize === "number" && synced.avatarSize >= 40) ? synced.avatarSize : 70
     readonly property real pwWidthPx: (synced && typeof synced.passwordWidth === "number" && synced.passwordWidth >= 120) ? synced.passwordWidth : 210
     readonly property real pwRadiusPx: (synced && typeof synced.passwordRadius === "number" && synced.passwordRadius >= 0) ? synced.passwordRadius : 18
+    readonly property bool showClock: synced && typeof synced.showClock === "boolean" ? synced.showClock : true
+    readonly property real bottomOffsetPx: (synced && typeof synced.bottomOffset === "number" && synced.bottomOffset >= 0) ? synced.bottomOffset : 0
 
     property int userIdx: Math.max(0, userModel ? userModel.lastIndex : 0)
     property int sessionIdx: 0
@@ -382,6 +384,7 @@ Rectangle {
     // ── Center-top Liquid Glass clock (matching DewLock/LockScreen.qml) ──
     Item {
         id: clock
+        visible: root.showClock
         anchors.horizontalCenter: parent.horizontalCenter
         y: Math.round(0.075 * root.height)
         width: Math.max(dateTxt.implicitWidth, timeItem.width)
@@ -500,7 +503,7 @@ Rectangle {
     Column {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 78 * root.u
+        anchors.bottomMargin: (78 + root.bottomOffsetPx) * root.u
         spacing: 10 * root.u
 
         // Avatar

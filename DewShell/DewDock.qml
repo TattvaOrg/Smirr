@@ -3892,6 +3892,16 @@ Scope {
                         }
                     }
                     SRow {
+                        visible: lockPane.isLogin
+                        t: pal; title: I18n.tr("Show clock")
+                        subtitle: I18n.tr("Show the date and time on the login screen")
+                        SSwitch {
+                            t: pal
+                            checked: root.bar ? root.bar.loginShowClock : true
+                            onToggled: v => { if (root.bar) root.bar.loginShowClock = v; }
+                        }
+                    }
+                    SRow {
                         visible: !lockPane.isLogin
                         t: pal; title: I18n.tr("Lock screen wallpaper")
                         subtitle: root.bar && root.bar.lockWallpaper !== "" ? I18n.tr("Custom wallpaper active") : I18n.tr("Using desktop wallpaper")
@@ -4023,8 +4033,9 @@ Scope {
                 // the clock fonts, loaded straight from their files so the previews never fall back to another face
                 FontLoader { id: fNunito; source: "file://" + Quickshell.env("HOME") + "/.local/share/fonts/Nunito/Nunito.ttf" }
                 FontLoader { id: fSerif; source: "file://" + Quickshell.env("HOME") + "/.local/share/fonts/NotoSerifDisplay/NotoSerifDisplay.ttf" }
-                SLabel { t: pal; text: lockPane.isLogin ? I18n.tr("Login Clock") : I18n.tr("Clock"); font.weight: Font.DemiBold; topPadding: 6 }
+                SLabel { visible: !lockPane.isLogin || (root.bar ? root.bar.loginShowClock : true); t: pal; text: lockPane.isLogin ? I18n.tr("Login Clock") : I18n.tr("Clock"); font.weight: Font.DemiBold; topPadding: 6 }
                 SCard {
+                    visible: !lockPane.isLogin || (root.bar ? root.bar.loginShowClock : true)
                     t: pal
                     // preset tiles
                     Item {
@@ -4172,6 +4183,17 @@ Scope {
                             leftLabel: I18n.tr("Square"); rightLabel: I18n.tr("Pill")
                             value: lockPane.uiPwRadius
                             onMoved: v => lockPane.setUi("pwRadius", v)
+                        }
+                    }
+                    SRow {
+                        visible: lockPane.isLogin
+                        t: pal; title: I18n.tr("Profile & password height")
+                        subtitle: I18n.tr("Move profile and password field up together")
+                        SSlider {
+                            t: pal; resetValue: 0; width: 220; from: 0; to: 320; stepSize: 4
+                            leftLabel: I18n.tr("Default"); rightLabel: I18n.tr("Higher")
+                            value: root.bar ? root.bar.loginBottomOffset : 0
+                            onMoved: v => { if (root.bar) root.bar.loginBottomOffset = Math.round(v); }
                         }
                     }
                 }
