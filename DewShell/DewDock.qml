@@ -710,6 +710,9 @@ Scope {
                     prefsWindow.saveState = "saved";
                     prefsWindow.saveError = "";
                     saveFeedbackTimer.restart();
+                    Quickshell.execDetached(["sh", "-c",
+                        "if command -v dew-greeter-sync >/dev/null 2>&1; then dew-greeter-sync --quiet; "
+                        + "elif [ -x \"$HOME/.local/bin/dew-greeter-sync\" ]; then \"$HOME/.local/bin/dew-greeter-sync\" --quiet; fi"]);
                 } else {
                     prefsWindow.saveState = "error";
                 }
@@ -3718,6 +3721,23 @@ Scope {
                 readonly property real ckIntensity: root.bar ? (isLogin ? root.bar.loginClockIntensity : root.bar.lockClockIntensity) : 0.6
                 readonly property string ckTint: root.bar ? (isLogin ? root.bar.loginClockTint : root.bar.lockClockTint) : "#FFFFFF"
                 readonly property string ckDate: root.bar ? (isLogin ? root.bar.loginClockDate : root.bar.lockClockDate) : "long"
+                readonly property int uiAvatarSize: root.bar ? (isLogin ? root.bar.loginAvatarSize : root.bar.lockAvatarSize) : 70
+                readonly property int uiPwWidth: root.bar ? (isLogin ? root.bar.loginPasswordWidth : root.bar.lockPasswordWidth) : 210
+                readonly property int uiPwRadius: root.bar ? (isLogin ? root.bar.loginPasswordRadius : root.bar.lockPasswordRadius) : 18
+
+                function setUi(key, val) {
+                    if (!root.bar) return;
+                    var v = Math.round(val);
+                    if (isLogin) {
+                        if (key === "avatar") root.bar.loginAvatarSize = v;
+                        else if (key === "pwWidth") root.bar.loginPasswordWidth = v;
+                        else if (key === "pwRadius") root.bar.loginPasswordRadius = v;
+                    } else {
+                        if (key === "avatar") root.bar.lockAvatarSize = v;
+                        else if (key === "pwWidth") root.bar.lockPasswordWidth = v;
+                        else if (key === "pwRadius") root.bar.lockPasswordRadius = v;
+                    }
+                }
 
                 function setClock(key, val) {
                     if (!root.bar) return;
@@ -4124,6 +4144,37 @@ Scope {
                         }
                     }
                 }
+                SLabel { t: pal; text: I18n.tr("Profile & Password"); font.weight: Font.DemiBold; topPadding: 6 }
+                SCard {
+                    t: pal
+                    SRow {
+                        t: pal; title: I18n.tr("Profile size")
+                        SSlider {
+                            t: pal; resetValue: 70; width: 220; from: 48; to: 112; stepSize: 2
+                            leftLabel: I18n.tr("Small"); rightLabel: I18n.tr("Large")
+                            value: lockPane.uiAvatarSize
+                            onMoved: v => lockPane.setUi("avatar", v)
+                        }
+                    }
+                    SRow {
+                        t: pal; title: I18n.tr("Password field size")
+                        SSlider {
+                            t: pal; resetValue: 210; width: 220; from: 160; to: 320; stepSize: 2
+                            leftLabel: I18n.tr("Compact"); rightLabel: I18n.tr("Wide")
+                            value: lockPane.uiPwWidth
+                            onMoved: v => lockPane.setUi("pwWidth", v)
+                        }
+                    }
+                    SRow {
+                        t: pal; title: I18n.tr("Password field curvness")
+                        SSlider {
+                            t: pal; resetValue: 18; width: 220; from: 0; to: 18; stepSize: 1
+                            leftLabel: I18n.tr("Square"); rightLabel: I18n.tr("Pill")
+                            value: lockPane.uiPwRadius
+                            onMoved: v => lockPane.setUi("pwRadius", v)
+                        }
+                    }
+                }
                 Row {
                     visible: !lockPane.isLogin
                     spacing: 8
@@ -4133,8 +4184,9 @@ Scope {
                         onClicked: {
                             var b = root.bar;
                             var cfg = JSON.stringify({ f: b.lockClockFont, w: b.lockClockWeight, m: b.lockClockMaterial, i: b.lockClockIntensity, c: b.lockClockTint, d: b.lockClockDate });
+                            var ui = JSON.stringify({ a: b.lockAvatarSize, w: b.lockPasswordWidth, r: b.lockPasswordRadius });
                             var wp = b.lockWallpaper !== "" ? b.lockWallpaper : b.wallpaperPath;
-                            Quickshell.execDetached(["sh", "-c", "DEWLOCK_PREVIEW=1 DEWLOCK_CLOCK=\"$1\" DEWLOCK_WALLPAPER=\"$2\" timeout 6 qs -c DewLock >/dev/null 2>&1", "sh", cfg, wp]);
+                            Quickshell.execDetached(["sh", "-c", "DEWLOCK_PREVIEW=1 DEWLOCK_CLOCK=\"$1\" DEWLOCK_UI=\"$2\" DEWLOCK_WALLPAPER=\"$3\" timeout 6 qs -c DewLock >/dev/null 2>&1", "sh", cfg, ui, wp]);
                         }
                     }
                     SButton { t: pal; text: I18n.tr("Lock Screen Now"); onClicked: { prefsWindow.visible = false; Quickshell.execDetached(["sh", "-c", "pgrep -f -- \"-c [D]ewLock\" >/dev/null 2>&1 || qs -c DewLock"]); } }
@@ -4145,8 +4197,10 @@ Scope {
                     SButton {
                         t: pal; text: I18n.tr("Preview")
                         onClicked: {
+                            if (root.bar && root.bar.saveSettings) root.bar.saveSettings();
                             Quickshell.execDetached(["sh", "-c",
-                                "(command -v dew-greeter-sync >/dev/null 2>&1 && dew-greeter-sync --quiet >/dev/null 2>&1 || true); "
+                                "sleep 0.15; "
+                                + "(command -v dew-greeter-sync >/dev/null 2>&1 && dew-greeter-sync --quiet >/dev/null 2>&1 || true); "
                                 + "t=/usr/share/sddm/themes/dew-sddm; [ -d \"$t\" ] || t=\"$HOME/.config/quickshell/DewGreeter/sddm\"; "
                                 + "timeout 8 sddm-greeter-qt6 --test-mode --theme \"$t\" >/dev/null 2>&1"]);
                         }

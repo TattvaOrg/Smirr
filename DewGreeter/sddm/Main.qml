@@ -36,6 +36,9 @@ Rectangle {
     }
     readonly property bool use24h: synced ? Boolean(synced.use24h) : !(config && String(config.use24h) === "false")
     readonly property color accent: (synced && synced.accent) ? String(synced.accent) : ((config && config.accent) ? String(config.accent) : "#0A84FF")
+    readonly property real avatarPx: (synced && typeof synced.avatarSize === "number" && synced.avatarSize >= 40) ? synced.avatarSize : 70
+    readonly property real pwWidthPx: (synced && typeof synced.passwordWidth === "number" && synced.passwordWidth >= 120) ? synced.passwordWidth : 210
+    readonly property real pwRadiusPx: (synced && typeof synced.passwordRadius === "number" && synced.passwordRadius >= 0) ? synced.passwordRadius : 18
 
     property int userIdx: Math.max(0, userModel ? userModel.lastIndex : 0)
     property int sessionIdx: 0
@@ -503,7 +506,7 @@ Rectangle {
         // Avatar
         Item {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 70 * root.u
+            width: root.avatarPx * root.u
             height: width
             scale: (passInput.activeFocus || passInput.text.length > 0) ? 1.0 : 0.94
             Behavior on scale { NumberAnimation { duration: 650; easing.type: Easing.OutQuint } }
@@ -518,7 +521,7 @@ Rectangle {
                     text: root.currentUserDisplay().charAt(0).toUpperCase()
                     color: "white"
                     font.family: root.famBold
-                    font.pixelSize: 30 * root.u
+                    font.pixelSize: Math.round(root.avatarPx * 0.43) * root.u
                     font.weight: Font.DemiBold
                 }
             }
@@ -593,8 +596,9 @@ Rectangle {
         Item {
             id: pwBox
             anchors.horizontalCenter: parent.horizontalCenter
-            width: (passInput.text.length > 0 || passInput.activeFocus ? 236 : 210) * root.u
+            width: (passInput.text.length > 0 || passInput.activeFocus ? root.pwWidthPx + 26 : root.pwWidthPx) * root.u
             height: 36 * root.u
+            readonly property real pwRadius: Math.min(height / 2, Math.max(0, root.pwRadiusPx * root.u))
             Behavior on width { NumberAnimation { duration: 450; easing.type: Easing.OutQuint } }
 
             readonly property bool pressed: pwMa.pressed
@@ -628,7 +632,7 @@ Rectangle {
             Glass {
                 anchors.fill: parent
                 src: glassTex; frame: root
-                cornerR: height / 2; thickness: 18; tint: 0.50; shadowAmt: 0.4
+                cornerR: pwBox.pwRadius; thickness: 18; tint: 0.50; shadowAmt: 0.4
             }
 
             // Hidden TextInput capturing keyboard input
@@ -652,7 +656,7 @@ Rectangle {
             }
 
             ContourGlow {
-                cornerR: pwBox.height / 2
+                cornerR: pwBox.pwRadius
                 hovered: pwMa.containsMouse || pwBox.pressed
                 boost: pwBox.pressed ? 1.6 : 1.0
                 at: pwMa.containsMouse ? Qt.point(pwMa.mouseX, pwMa.mouseY) : Qt.point(pwBox.width / 2, 0)
