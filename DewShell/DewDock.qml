@@ -2259,13 +2259,13 @@ Scope {
                     SRow {
                         t: pal
                         title: I18n.tr("Glass icon mode")
-                        subtitle: I18n.tr("Render app icons as frosted monochrome glass tiles")
+                        subtitle: I18n.tr("Render app icons as inverse frosted glass tiles")
                         SSegmented {
                             t: pal
-                            model: ["Off", "Normal", "Inverse"]
-                            segWidth: 74
-                            current: Math.max(0, ["off", "normal", "inverse"].indexOf(dPane.curBar.glass_icon_mode))
-                            onPicked: i => root.updateDrizzleBar(dPane.curBar.id, { glass_icon_mode: ["off", "normal", "inverse"][i] })
+                            model: ["Off", "Inverse"]
+                            segWidth: 84
+                            current: dPane.curBar.glass_icon_mode === "inverse" ? 1 : 0
+                            onPicked: i => root.updateDrizzleBar(dPane.curBar.id, { glass_icon_mode: ["off", "inverse"][i] })
                         }
                     }
                 }
@@ -2893,7 +2893,8 @@ Scope {
                 id: wifiPane
                 spacing: 10
                 property string ethInfo: ""
-                Component.onCompleted: { if (root.bar) root.bar.scanWifi(); ethProc.running = true; }
+                Component.onCompleted: {
+        root.startGlass(); if (root.bar) root.bar.scanWifi(); ethProc.running = true; }
                 Timer { interval: 4000; repeat: true; running: prefsWindow.visible; onTriggered: if (!ethProc.running) ethProc.running = true }
                 Process {
                     id: ethProc
@@ -2965,7 +2966,8 @@ Scope {
                 readonly property var allDevs: bar ? bar.btDevices : []
                 readonly property var myDevs: allDevs.filter(function (d) { return d.paired || d.connected; })
                 readonly property var nearby: allDevs.filter(function (d) { return !d.paired && !d.connected; })
-                Component.onCompleted: { if (bar) { bar.refreshBt(); bar.scanBt(); } }
+                Component.onCompleted: {
+        root.startGlass(); if (bar) { bar.refreshBt(); bar.scanBt(); } }
                 Timer { interval: 4000; repeat: true; running: prefsWindow.visible; onTriggered: if (btPane.bar) btPane.bar.refreshBt() }
                 SCard {
                     t: pal
@@ -3472,6 +3474,7 @@ Scope {
                 spacing: 10
                 property var mons: []
                 Component.onCompleted: {
+        root.startGlass();
                     if (root.hub && root.hub.comp) {
                         root.hub.comp.refreshOutputs();
                         dispPane.mons = root.hub.comp.monData;
@@ -3734,7 +3737,8 @@ Scope {
                 property string loginWallpaper: ""
                 property int loginWallVer: 0
                 property string loginWallNotice: ""
-                Component.onCompleted: { slotGet.running = true; loginWallGet.running = true; }
+                Component.onCompleted: {
+        root.startGlass(); slotGet.running = true; loginWallGet.running = true; }
                 Process { id: slotGet; command: ["sh", "-c", "jq -r '.mediaSlot // \"top\"' \"$HOME/.config/dewlock/settings.json\" 2>/dev/null || echo top"]
                           stdout: StdioCollector { onStreamFinished: {
                               var s = text.trim() === "bottom" ? "bottom" : "top";
@@ -5308,7 +5312,15 @@ Scope {
     // ═════════════ LIQUID GLASS BACKEND ═════════════
     // glassState: "idle" → "building" (qsb running) → "ready" | "failed". "failed" falls back to Normal Blur.
     property string glassState: "idle"
-    readonly property bool liquidActive: dockStyle === "liquid" && glassState === "ready" && !(bar && bar.gaming)
+    readonly property bool anyDrizzleGlass: {
+        var _ = drizzleRev;
+        var bars = DC.effectiveBars(drizzleConfig);
+        for (var i = 0; i < bars.length; i++) {
+            if (bars[i].enabled !== false && bars[i].theme === "glass") return true;
+        }
+        return false;
+    }
+    readonly property bool liquidActive: (anyDrizzleGlass || dockStyle === "liquid") && glassState === "ready" && !(bar && bar.gaming)
     // Settings' own glass (back / forward pill, knobs of switches and sliders): available whenever the shader is built,
     // whatever the Dock style is
     readonly property bool settingsGlass: glassState === "ready" && !(bar && bar.gaming)
@@ -5432,6 +5444,7 @@ Scope {
     Timer { id: busyDebounce; interval: 120; onTriggered: root.refreshBusy() }
 
     Component.onCompleted: {
+        root.startGlass();
         Quickshell.execDetached(["mkdir", "-p", configDir]);
         rebuild();
         refreshBusy();

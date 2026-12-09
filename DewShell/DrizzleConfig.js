@@ -35,7 +35,7 @@ function defaultBar(id, name) {
         animation_speed: 1.0,
         bottom_margin: 10,
         icon_spacing: 10,
-        glass_icon_mode: "off",         // off | normal | inverse
+        glass_icon_mode: "off",         // off | inverse
         applets: [],                    // ["app-launcher", "system-monitor", "clock"]
         pinned_apps: []
     };
@@ -118,7 +118,7 @@ function normalizeBar(raw, idx) {
     d.animation_speed = clampNum(raw.animation_speed, 0.25, 3.0, 1.0);
     d.bottom_margin = clampNum(raw.bottom_margin, 0, 64, 10);
     d.icon_spacing = clampNum(raw.icon_spacing, 0, 32, 10);
-    d.glass_icon_mode = normalizeEnum(raw.glass_icon_mode, ["off", "normal", "inverse"], "off");
+    d.glass_icon_mode = normalizeEnum(raw.glass_icon_mode, ["off", "inverse"], "off");
     d.applets = Array.isArray(raw.applets)
         ? raw.applets.filter(function(a) { return a === "app-launcher" || a === "system-monitor" || a === "clock"; })
         : [];
@@ -285,7 +285,7 @@ function parseToml(text) {
     cfg.animation_speed = clampNum(rawCfg.animation_speed, 0.25, 3.0, 1.0);
     cfg.bottom_margin = clampNum(rawCfg.bottom_margin, 0, 64, 10);
     cfg.icon_spacing = clampNum(rawCfg.icon_spacing, 0, 32, 10);
-    cfg.glass_icon_mode = normalizeEnum(rawCfg.glass_icon_mode, ["off", "normal", "inverse"], "off");
+    cfg.glass_icon_mode = normalizeEnum(rawCfg.glass_icon_mode, ["off", "inverse"], "off");
     cfg.applets = Array.isArray(rawCfg.applets)
         ? rawCfg.applets.filter(function(a) { return a === "app-launcher" || a === "system-monitor" || a === "clock"; })
         : [];
