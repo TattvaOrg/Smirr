@@ -428,8 +428,9 @@ Item {
                 id: previewHideTimer
                 interval: 220
                 onTriggered: {
-                    if (!barWin.previewHovered && barWin.hoveredIdx < 0) {
+                    if (!barWin.previewHovered && !dockHover.hovered) {
                         barWin.previewItem = null;
+                        barWin.hoveredIdx = -1;
                     }
                 }
             }
@@ -479,6 +480,15 @@ Item {
                 interval: 220
                 onTriggered: barWin.edgeHot = false
             }
+            Timer {
+                id: edgeHotTimeout
+                interval: 450
+                onTriggered: {
+                    if (!dockHover.hovered && !barWin.previewHovered && barWin.menuItem === null) {
+                        barWin.edgeHot = false;
+                    }
+                }
+            }
 
             mask: Region { item: maskProxy }
 
@@ -502,6 +512,7 @@ Item {
                 onEntered: {
                     untuckDelay.stop();
                     barWin.edgeHot = true;
+                    edgeHotTimeout.restart();
                 }
             }
 
@@ -609,7 +620,7 @@ Item {
                             id: bsrc
                             sourceItem: flatRoot
                             visible: false
-                            live: true
+                            live: !barWin.tucked
                             sourceRect: Qt.rect(
                                 dg.screenOffX + dockPill.x - dg.padPx,
                                 dg.screenOffY + dockPill.y - dg.padPx,
@@ -633,7 +644,7 @@ Item {
                         ShaderEffectSource {
                             id: bblur
                             sourceItem: bblurFx
-                            live: true
+                            live: !barWin.tucked
                             visible: false
                         }
 
@@ -677,12 +688,14 @@ Item {
                     onHoveredChanged: {
                         if (hovered) {
                             untuckDelay.stop();
+                            edgeHotTimeout.stop();
                             barWin.pointerHovering = true;
                             barWin.edgeHot = true;
                         } else {
                             barWin.pointerHovering = false;
                             barWin.hoveredIdx = -1;
                             untuckDelay.restart();
+                            if (barWin.previewItem !== null) previewHideTimer.restart();
                         }
                     }
                     onPointChanged: {
