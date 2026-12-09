@@ -39,6 +39,7 @@ Scope {
     property var hub: null
     property bool dockEnabled: true      // false = no Dock at all (settings window stays available)
     property bool settingsEnabled: true  // false = keep the System Settings window closed
+    readonly property bool prefsOpen: prefsWindow.visible
     property bool desktopIcons: true     // show files, folders and .desktop shortcuts from the XDG Desktop directory
     property int desktopIconSize: 48     // Desktop icon size in logical pixels
     property var bar: hub ? hub.bar : null
@@ -2247,13 +2248,13 @@ Scope {
                     SRow {
                         t: pal
                         title: I18n.tr("Dock style")
-                        subtitle: I18n.tr("Uses DewShell's native GLSL Liquid Glass or translucent Blur")
+                        subtitle: I18n.tr("DewShell's GLSL Liquid Glass, translucent Blur, or clear Transparent")
                         SSegmented {
                             t: pal
-                            model: ["Liquid Glass", "Blur"]
-                            segWidth: 96
-                            current: dPane.curBar.theme === "blur" ? 1 : 0
-                            onPicked: i => root.updateDrizzleBar(dPane.curBar.id, { theme: ["glass", "blur"][i] })
+                            model: ["Liquid Glass", "Blur", "Transparent"]
+                            segWidth: 84
+                            current: Math.max(0, ["glass", "blur", "transparent"].indexOf(dPane.curBar.theme))
+                            onPicked: i => root.updateDrizzleBar(dPane.curBar.id, { theme: ["glass", "blur", "transparent"][i] })
                         }
                     }
                     SRow {
@@ -4812,7 +4813,7 @@ Scope {
     function isShellApp(appId) {
         if (!appId) return false;
         var s = String(appId).toLowerCase();
-        return s === "org.quickshell" || s === "quickshell" || s === "noctalia-qs" || s.indexOf("noctalia-qs") >= 0;
+        return s === "org.quickshell" || s === "quickshell" || s === "dewshell" || s === "dew-settings" || s === "dew settings" || s === "noctalia-qs" || s.indexOf("noctalia-qs") >= 0;
     }
 
     function lookup(appId) {
@@ -4873,7 +4874,7 @@ Scope {
     function iconSrc(icon) {
         if (!icon) return Quickshell.iconPath("application-x-executable");
         var low = String(icon).toLowerCase();
-        if (low === "dew-settings" || low === "dew-logo" || low === "noctalia-qs" || low === "org.quickshell" || low === "quickshell") return "file://" + logoPath;
+        if (low === "dew-settings" || low === "dew settings" || low === "dewshell" || low === "dew-logo" || low === "noctalia-qs" || low === "org.quickshell" || low === "quickshell") return "file://" + logoPath;
         if (icon.charAt(0) === "/") return "file://" + icon;
         return Quickshell.iconPath(icon, "application-x-executable");
     }

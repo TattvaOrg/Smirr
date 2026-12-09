@@ -139,6 +139,7 @@ Item {
 
         var items = [];
         var seenPinned = {};
+        var hasShellWin = false;
 
         // 1. Pinned apps
         if (filter !== "open-only") {
@@ -198,12 +199,14 @@ Item {
                     if (!e2 && DesktopEntries.heuristicLookup) {
                         try { e2 = DesktopEntries.heuristicLookup(aw.appId); } catch (ex2) {}
                     }
+                    var own = (host.isShellApp && host.isShellApp(aw.appId)) || String(aw.tl.title || "") === "dew Settings";
+                    if (own) hasShellWin = true;
                     items.push({
                         kind: "win",
-                        key: aw.key,
-                        appId: aw.appId,
-                        name: aw.tl.title || (e2 ? e2.name : aw.appId),
-                        icon: e2 ? e2.icon : aw.appId,
+                        key: own ? "dew-settings" : aw.key,
+                        appId: own ? "dew-settings" : aw.appId,
+                        name: aw.tl.title || (own ? "dew Settings" : (e2 ? e2.name : aw.appId)),
+                        icon: own ? host.logoPath : (e2 ? e2.icon : aw.appId),
                         pinned: false,
                         toplevel: aw.tl,
                         wins: [aw.tl],
@@ -232,12 +235,14 @@ Item {
                     if (!ue && DesktopEntries.heuristicLookup) {
                         try { ue = DesktopEntries.heuristicLookup(firstId); } catch (ex4) {}
                     }
+                    var ownU = (host.isShellApp && host.isShellApp(firstId)) || String(uwins[0].title || "") === "dew Settings";
+                    if (ownU) hasShellWin = true;
                     items.push({
                         kind: "app",
-                        key: uk,
-                        appId: firstId,
-                        name: ue ? ue.name : firstId,
-                        icon: ue ? ue.icon : firstId,
+                        key: ownU ? "dew-settings" : uk,
+                        appId: ownU ? "dew-settings" : firstId,
+                        name: ownU ? (uwins[0].title || "dew Settings") : (ue ? ue.name : firstId),
+                        icon: ownU ? host.logoPath : (ue ? ue.icon : firstId),
                         pinned: false,
                         toplevel: uwins[0],
                         wins: uwins,
@@ -248,7 +253,24 @@ Item {
             }
         }
 
-        // 3. Minimized windows (Dew's Genie minimize)
+        // 3. Ensure dew Settings appears as a proper app with its logo when open
+        if (host.prefsOpen && !hasShellWin && filter !== "pinned-only") {
+            items.push({
+                kind: "app",
+                key: "dew-settings",
+                appId: "dew-settings",
+                name: "dew Settings",
+                icon: host.logoPath,
+                pinned: false,
+                toplevel: null,
+                wins: [],
+                count: 1,
+                active: true,
+                isDewSettings: true
+            });
+        }
+
+        // 4. Minimized windows (Dew's Genie minimize)
         if (host.minimized && host.minimized.length > 0 && filter !== "pinned-only") {
             for (var m = 0; m < host.minimized.length; m++) {
                 var minItem = host.minimized[m];
@@ -273,6 +295,10 @@ Item {
 
     function launchOrFocus(item) {
         if (!item || !host) return;
+        if (item.isDewSettings) {
+            if (host.openPrefs) host.openPrefs("dock");
+            return;
+        }
         if (item.kind === "minimized") {
             if (host.restoreMinimized) host.restoreMinimized(item.minIndex);
             else if (item.toplevel && item.toplevel.activate) item.toplevel.activate();
@@ -399,10 +425,7 @@ Item {
             readonly property bool smartShouldHide: {
                 if (barCfg.visibility !== "smart-hide") return false;
                 var tls = ToplevelManager.toplevels ? ToplevelManager.toplevels.values : [];
-                for (var i = 0; i < tls.length; i++) {
-                    if (tls[i] && (tls[i].maximized || tls[i].fullscreen)) return true;
-                }
-                return false;
+                return tls.length > 0;
             }
 
             readonly property bool tucked: {
@@ -466,14 +489,15 @@ Item {
                 Behavior on x { enabled: dRoot.allowAnimations; NumberAnimation { duration: Math.round(200 * barWin.animMult); easing.type: Easing.OutCubic } }
                 Behavior on y { enabled: dRoot.allowAnimations; NumberAnimation { duration: Math.round(200 * barWin.animMult); easing.type: Easing.OutCubic } }
 
-                readonly property bool useGlass: barCfg.theme === "glass" && dRoot.allowGpuGlass && dRoot.host && dRoot.host.glassState === "ready"
+                readonly property bool isTransparent: barCfg.theme === "transparent"
+                readonly property bool useGlass: !isTransparent && barCfg.theme === "glass" && dRoot.allowGpuGlass && dRoot.host && dRoot.host.glassState === "ready"
                 readonly property bool isDark: dRoot.host ? dRoot.host.dockDark : true
                 readonly property real cornerR: dRoot.host ? Math.min(dRoot.host.cornerRadius, Math.min(width, height) / 2) : 18
 
-                // Blur / Fallback background
+                // Blur / Fallback background (hidden in Transparent mode)
                 Rectangle {
                     anchors.fill: parent
-                    visible: !dockPill.useGlass
+                    visible: !dockPill.isTransparent && !dockPill.useGlass
                     radius: dockPill.cornerR
                     color: dockPill.isDark
                         ? Qt.rgba(0.11, 0.11, 0.13, dRoot.host ? Math.max(0.55, dRoot.host.glassOpacity) : 0.72)

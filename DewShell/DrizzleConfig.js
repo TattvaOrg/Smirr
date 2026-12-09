@@ -71,11 +71,15 @@ function defaultConfig() {
 function normalizeTheme(v) {
     var s = String(v || "").trim().toLowerCase();
     if (s === "blur" || s === "blure" || s === "frosted") return "blur";
+    if (s === "transparent" || s === "transprent" || s === "clear-transparent") return "transparent";
     return "glass";
 }
 
 function themeToToml(v) {
-    return normalizeTheme(v) === "blur" ? "blur" : "liquid-glass";
+    var t = normalizeTheme(v);
+    if (t === "blur") return "blur";
+    if (t === "transparent") return "transparent";
+    return "liquid-glass";
 }
 
 function normalizeEnum(v, allowed, fallback) {
