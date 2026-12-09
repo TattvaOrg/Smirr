@@ -3660,7 +3660,8 @@ Scope {
                     command: ["sh", "-c",
                         "f=$(zenity --file-selection --title='Choose login wallpaper' --file-filter='Images | *.png *.jpg *.jpeg *.webp' 2>/dev/null || kdialog --getopenfilename \"$HOME/Pictures\" 'image/png image/jpeg image/webp' 2>/dev/null); "
                         + "[ -n \"$f\" ] || exit 0; "
-                        + "\"$HOME/.local/bin/dew\" set-login-wallpaper \"$f\""]
+                        + "\"$HOME/.local/bin/dew\" set-login-wallpaper \"$f\" && "
+                        + "(command -v dew-greeter-sync >/dev/null 2>&1 && dew-greeter-sync --quiet >/dev/null 2>&1 || true)"]
                     stdout: StdioCollector {
                         onStreamFinished: {
                             var p = text.trim();

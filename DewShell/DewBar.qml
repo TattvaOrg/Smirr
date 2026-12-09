@@ -4148,9 +4148,21 @@ Scope {
 
     // ═════════════ SETTINGS PERSISTENCE ═════════════
     readonly property string settingsSig: settingKeys.map(function (k) { return String(root[k]); }).join("|")
+    readonly property string greeterSig: [use24h, language, accent, wallpaperPath, lockClockStyle, lockClockFont, lockClockWeight, lockClockMaterial, lockClockIntensity, lockClockTint, lockClockDate].map(String).join("|")
     property bool settingsReady: false
     onSettingsSigChanged: if (settingsReady) saveTimer.restart()
+    onGreeterSigChanged: if (settingsReady) greeterSyncTimer.restart()
     Timer { id: saveTimer; interval: 400; onTriggered: root.saveSettings() }
+    Timer {
+        id: greeterSyncTimer
+        interval: 600
+        onTriggered: {
+            root.saveSettings();
+            Quickshell.execDetached(["sh", "-c",
+                "if command -v dew-greeter-sync >/dev/null 2>&1; then dew-greeter-sync --quiet; "
+                + "elif [ -x \"$HOME/.local/bin/dew-greeter-sync\" ]; then \"$HOME/.local/bin/dew-greeter-sync\" --quiet; fi"]);
+        }
+    }
 
     function stopPendingSave() { saveTimer.stop(); }
     function buildSettingsObj() {

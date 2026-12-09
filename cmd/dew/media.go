@@ -103,7 +103,7 @@ func cmdSetLoginWallpaper(p paths, imgPath string) int {
 	sddmDst := "/var/lib/dew-greeter/sddm/wallpaper"
 	if err := copyFileReadable(imgPath, sddmDst); err != nil {
 		// Fallback via pkexec if /var/lib/dew-greeter/sddm isn't user-writable yet
-		shCmd := fmt.Sprintf("mkdir -p /var/lib/dew-greeter/sddm && chmod 1777 /var/lib/dew-greeter/sddm && cp -f %q %q && chmod 644 %q", imgPath, sddmDst, sddmDst)
+		shCmd := fmt.Sprintf("mkdir -p /var/lib/dew-greeter/sddm && chmod 0777 /var/lib/dew-greeter/sddm && cp -f %q %q && chmod 644 %q", imgPath, sddmDst, sddmDst)
 		if err2 := exec.Command("pkexec", "sh", "-c", shCmd).Run(); err2 != nil {
 			fmt.Fprintf(os.Stderr, "dew set-login-wallpaper: %v\n", err)
 			return 1

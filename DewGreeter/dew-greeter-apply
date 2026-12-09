@@ -48,7 +48,8 @@ install)
 
     install -d -m 755 -o root -g root "$VAR"
     install -d -m 1777 "$VAR/users"
-    install -d -m 1777 "$VAR/sddm"
+    install -d -m 0777 "$VAR/sddm"
+    chmod 0777 "$VAR/sddm"
 
     # Point theme.conf at the world-readable SDDM wallpaper & user avatar
     if [ -n "$target_user" ]; then
@@ -56,6 +57,7 @@ install)
         w_val="$VAR/sddm/wallpaper"
         if [ ! -f "$w_val" ] && [ -f "$u_dir/wallpaper" ]; then
             cp -fL "$u_dir/wallpaper" "$w_val" && chmod 644 "$w_val"
+            chown "$target_user" "$w_val" 2>/dev/null || true
         fi
         a_val="$u_dir/avatar"
         h_val="true"

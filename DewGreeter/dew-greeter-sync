@@ -6,11 +6,13 @@
 R=/var/lib/dew-greeter
 QUIET=0; [ "${1:-}" = --quiet ] && QUIET=1
 say() { [ "$QUIET" = 1 ] || printf '%s\n' "$*"; }
-[ -d "$R/users" ] || { say "The login screen is not installed ($R/users is missing): run  dew-install --login-screen"; exit 0; }
+[ -d "$R/users" ] || [ -d "$R/sddm" ] || { say "The login screen is not installed ($R is missing): run  dew-install --login-screen"; exit 0; }
 command -v jq >/dev/null 2>&1 || { say "jq is required"; exit 1; }
 U=$(id -un); D="$R/users/$U"; CFG="${XDG_CONFIG_HOME:-$HOME/.config}"
 umask 022
-mkdir -p "$D" 2>/dev/null || { say "cannot write to $D"; exit 1; }
+if [ -d "$R/users" ]; then
+    mkdir -p "$D" 2>/dev/null || { say "cannot write to $D"; exit 1; }
+fi
 S="$CFG/dewbar/settings.json"; S2="$CFG/dewdock/settings.json"
 
 # ── wallpaper: the same lookup order DewLock uses; a video wallpaper becomes its first frame ──
@@ -18,38 +20,43 @@ p=$(jq -r '.wallpaperPath // empty' "$S" 2>/dev/null)
 [ -f "$p" ] || p=$(jq -r '.wallpaperPath // empty' "$S2" 2>/dev/null)
 [ -f "$p" ] || p=$(awww query 2>/dev/null | sed -n 's/.*image: //p' | head -n1)
 wall=""
-if [ -f "$p" ]; then
-    ext=$(printf '%s' "${p##*.}" | tr 'A-Z' 'a-z')
-    case "$ext" in
-        jpg|jpeg|png|webp|bmp|gif|avif)
-            cp -f "$p" "$D/wallpaper.$ext.new" && mv -f "$D/wallpaper.$ext.new" "$D/wallpaper.$ext" && wall="$D/wallpaper.$ext" ;;
-    esac
-fi
-if [ -z "$wall" ]; then
-    v=$(cat "$CFG/dew/wallpaper-video" 2>/dev/null)
-    [ -f "$v" ] || v="$p"
-    if [ -f "$v" ] && command -v ffmpeg >/dev/null 2>&1; then
-        ffmpeg -y -loglevel error -i "$v" -frames:v 1 "$D/wallpaper.jpg.new.jpg" 2>/dev/null && mv -f "$D/wallpaper.jpg.new.jpg" "$D/wallpaper.jpg" && wall="$D/wallpaper.jpg"
+if [ -d "$R/users" ]; then
+    if [ -f "$p" ]; then
+        ext=$(printf '%s' "${p##*.}" | tr 'A-Z' 'a-z')
+        case "$ext" in
+            jpg|jpeg|png|webp|bmp|gif|avif)
+                cp -f "$p" "$D/wallpaper.$ext.new" && mv -f "$D/wallpaper.$ext.new" "$D/wallpaper.$ext" && wall="$D/wallpaper.$ext" ;;
+        esac
     fi
-fi
-for f in "$D"/wallpaper.*; do [ -e "$f" ] || continue; [ "$f" = "$wall" ] || rm -f "$f"; done
-if [ -n "$wall" ] && [ -f "$wall" ]; then
-    ln -sf "$(basename "$wall")" "$D/wallpaper"
-else
-    rm -f "$D/wallpaper"
+    if [ -z "$wall" ]; then
+        v=$(cat "$CFG/dew/wallpaper-video" 2>/dev/null)
+        [ -f "$v" ] || v="$p"
+        if [ -f "$v" ] && command -v ffmpeg >/dev/null 2>&1; then
+            ffmpeg -y -loglevel error -i "$v" -frames:v 1 "$D/wallpaper.jpg.new.jpg" 2>/dev/null && mv -f "$D/wallpaper.jpg.new.jpg" "$D/wallpaper.jpg" && wall="$D/wallpaper.jpg"
+        fi
+    fi
+    for f in "$D"/wallpaper.*; do [ -e "$f" ] || continue; [ "$f" = "$wall" ] || rm -f "$f"; done
+    if [ -n "$wall" ] && [ -f "$wall" ]; then
+        ln -sf "$(basename "$wall")" "$D/wallpaper"
+    else
+        rm -f "$D/wallpaper"
+    fi
 fi
 
 # ── picture and name ──
 avatar=""
-for a in "$HOME/.face" "$HOME/.face.icon" "/var/lib/AccountsService/icons/$U"; do
-    [ -f "$a" ] && { cp -f "$a" "$D/avatar.new" && mv -f "$D/avatar.new" "$D/avatar" && avatar="$D/avatar"; break; }
-done
-[ -n "$avatar" ] || rm -f "$D/avatar"
+if [ -d "$R/users" ]; then
+    for a in "$HOME/.face" "$HOME/.face.icon" "/var/lib/AccountsService/icons/$U"; do
+        [ -f "$a" ] && { cp -f "$a" "$D/avatar.new" && mv -f "$D/avatar.new" "$D/avatar" && avatar="$D/avatar"; break; }
+    done
+    [ -n "$avatar" ] || rm -f "$D/avatar"
+fi
 name=$(getent passwd "$U" | cut -d: -f5 | cut -d, -f1); name="${name:-$U}"
 
 # ── look: the settings DewLock reads ──
 h=$(jq -r 'if .use24h == false then "false" else "true" end' "$S" 2>/dev/null); [ "$h" = false ] || h=true
 lang=$(jq -r '.language // "auto"' "$S" 2>/dev/null); lang="${lang:-auto}"
+accent=$(jq -r '.accent // "#0A84FF"' "$S" 2>/dev/null); accent="${accent:-#0A84FF}"
 clock=$(jq -c '{f: .lockClockFont, w: .lockClockWeight, m: .lockClockMaterial, d: .lockClockDate, i: .lockClockIntensity, c: .lockClockTint}' "$S" 2>/dev/null)
 [ -n "$clock" ] || clock='{}'
 
@@ -60,10 +67,33 @@ if command -v localectl >/dev/null 2>&1; then
     kb=$(localectl status 2>/dev/null | awk -F: '/X11 Layout/ {gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2; exit}')
     kv=$(localectl status 2>/dev/null | awk -F: '/X11 Variant/ {gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2; exit}')
 fi
-[ -n "$kb" ] && printf '%s\n%s\n' "$kb" "$kv" > "$D/kb"
+[ -n "$kb" ] && [ -d "$D" ] && printf '%s\n%s\n' "$kb" "$kv" > "$D/kb"
 
-jq -n --arg name "$name" --arg avatar "$avatar" --arg wallpaper "$wall" --argjson use24h "$h" --arg lang "$lang" --argjson clock "$clock" \
-    '{name: $name, avatar: $avatar, wallpaper: $wallpaper, use24h: $use24h, language: $lang, clock: $clock}' > "$D/profile.json.new" \
-    && mv -f "$D/profile.json.new" "$D/profile.json"
-chmod 755 "$D" 2>/dev/null; chmod 644 "$D"/* 2>/dev/null
+if [ -d "$D" ]; then
+    jq -n --arg name "$name" --arg avatar "$avatar" --arg wallpaper "$wall" --argjson use24h "$h" --arg lang "$lang" --argjson clock "$clock" \
+        '{name: $name, avatar: $avatar, wallpaper: $wallpaper, use24h: $use24h, language: $lang, clock: $clock}' > "$D/profile.json.new" \
+        && mv -f "$D/profile.json.new" "$D/profile.json"
+    chmod 755 "$D" 2>/dev/null; chmod 644 "$D"/* 2>/dev/null
+fi
+
+# ── SDDM settings & wallpaper (readable by sddm user without root) ──
+if [ -d "$R/sddm" ] && [ -w "$R/sddm" ]; then
+    sddm_wall=""
+    login_wp=$(cat "$CFG/dew/login-wallpaper" 2>/dev/null | head -n1)
+    if [ -n "$login_wp" ] && [ -f "$login_wp" ]; then
+        cp -f "$login_wp" "$R/sddm/wallpaper.new" 2>/dev/null && mv -f "$R/sddm/wallpaper.new" "$R/sddm/wallpaper" 2>/dev/null && sddm_wall="$R/sddm/wallpaper"
+    elif [ -n "$wall" ] && [ -f "$wall" ]; then
+        cp -f "$wall" "$R/sddm/wallpaper.new" 2>/dev/null && mv -f "$R/sddm/wallpaper.new" "$R/sddm/wallpaper" 2>/dev/null && sddm_wall="$R/sddm/wallpaper"
+    elif [ -f "$R/sddm/wallpaper" ]; then
+        sddm_wall="$R/sddm/wallpaper"
+    fi
+    [ -z "$sddm_wall" ] || chmod 644 "$sddm_wall" 2>/dev/null || true
+
+    jq -n --arg user "$U" --arg name "$name" --arg avatar "$avatar" --arg wallpaper "$sddm_wall" \
+          --argjson use24h "$h" --arg lang "$lang" --arg accent "$accent" --argjson clock "$clock" \
+          '"import QtQuick\nQtObject {\n    readonly property string user: \($user | tojson)\n    readonly property string name: \($name | tojson)\n    readonly property string avatar: \($avatar | tojson)\n    readonly property string wallpaper: \($wallpaper | tojson)\n    readonly property bool use24h: \($use24h)\n    readonly property string language: \($lang | tojson)\n    readonly property string accent: \($accent | tojson)\n    readonly property var clock: (\($clock | tojson))\n}"' \
+        -r > "$R/sddm/Settings.qml.new" 2>/dev/null \
+        && mv -f "$R/sddm/Settings.qml.new" "$R/sddm/Settings.qml" 2>/dev/null \
+        && chmod 644 "$R/sddm/Settings.qml" 2>/dev/null || true
+fi
 say "Login screen data updated for $U ($D)"
