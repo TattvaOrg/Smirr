@@ -3638,11 +3638,46 @@ Scope {
             Column {
                 id: lockPane
                 spacing: 10
+                property bool isLogin: false
                 property string slot: "top"
+                property bool selectingLockWall: false
+                property int lockWallVer: 0
+                property string lockWallNotice: ""
                 property bool selectingLoginWall: false
                 property string loginWallpaper: ""
                 property int loginWallVer: 0
                 property string loginWallNotice: ""
+
+                // Active clock config bindings (Lock Screen vs Login Screen)
+                readonly property string ckStyle: root.bar ? (isLogin ? root.bar.loginClockStyle : root.bar.lockClockStyle) : "glass"
+                readonly property string ckFont: root.bar ? (isLogin ? root.bar.loginClockFont : root.bar.lockClockFont) : "rounded"
+                readonly property int ckWeight: root.bar ? (isLogin ? root.bar.loginClockWeight : root.bar.lockClockWeight) : 680
+                readonly property string ckMaterial: root.bar ? (isLogin ? root.bar.loginClockMaterial : root.bar.lockClockMaterial) : "glass"
+                readonly property real ckIntensity: root.bar ? (isLogin ? root.bar.loginClockIntensity : root.bar.lockClockIntensity) : 0.6
+                readonly property string ckTint: root.bar ? (isLogin ? root.bar.loginClockTint : root.bar.lockClockTint) : "#FFFFFF"
+                readonly property string ckDate: root.bar ? (isLogin ? root.bar.loginClockDate : root.bar.lockClockDate) : "long"
+
+                function setClock(key, val) {
+                    if (!root.bar) return;
+                    if (isLogin) {
+                        if (key === "font") root.bar.loginClockFont = val;
+                        else if (key === "weight") root.bar.loginClockWeight = val;
+                        else if (key === "material") root.bar.loginClockMaterial = val;
+                        else if (key === "intensity") root.bar.loginClockIntensity = val;
+                        else if (key === "tint") { root.bar.loginClockTint = val; return; }
+                        else if (key === "date") root.bar.loginClockDate = val;
+                        root.bar.loginClockStyle = "custom";
+                    } else {
+                        if (key === "font") root.bar.lockClockFont = val;
+                        else if (key === "weight") root.bar.lockClockWeight = val;
+                        else if (key === "material") root.bar.lockClockMaterial = val;
+                        else if (key === "intensity") root.bar.lockClockIntensity = val;
+                        else if (key === "tint") { root.bar.lockClockTint = val; return; }
+                        else if (key === "date") root.bar.lockClockDate = val;
+                        root.bar.lockClockStyle = "custom";
+                    }
+                }
+
                 Component.onCompleted: { slotGet.running = true; loginWallGet.running = true; }
                 Process { id: slotGet; command: ["sh", "-c", "jq -r '.mediaSlot // \"top\"' \"$HOME/.config/dewlock/settings.json\" 2>/dev/null || echo top"]
                           stdout: StdioCollector { onStreamFinished: {
@@ -3651,17 +3686,61 @@ Scope {
                               root.lockMediaSlot = s;
                           } } }
                 Process {
+                    id: lockWallPickProc
+                    command: ["sh", "-c",
+                        "if command -v zenity >/dev/null 2>&1; then "
+                        + "f=$(zenity --file-selection --title='Choose lock screen wallpaper' --file-filter='Images | *.png *.jpg *.jpeg *.webp *.avif' 2>/dev/null) || exit 0; "
+                        + "elif command -v kdialog >/dev/null 2>&1; then "
+                        + "f=$(kdialog --getopenfilename \"$HOME/Pictures\" 'image/png image/jpeg image/webp image/avif' 2>/dev/null) || exit 0; "
+                        + "elif command -v yad >/dev/null 2>&1; then "
+                        + "f=$(yad --file --title='Choose lock screen wallpaper' --file-filter='Images | *.png *.jpg *.jpeg *.webp *.avif' 2>/dev/null) || exit 0; "
+                        + "else exit 2; fi; "
+                        + "[ -n \"$f\" ] && [ -f \"$f\" ] && printf '%s' \"$f\""]
+                    stdout: StdioCollector {
+                        onStreamFinished: {
+                            var p = text.trim();
+                            if (p !== "" && root.bar) {
+                                root.bar.lockWallpaper = p;
+                                lockPane.lockWallVer++;
+                                lockPane.lockWallNotice = I18n.tr("Lock screen wallpaper updated.");
+                            }
+                        }
+                    }
+                    onExited: (code, status) => {
+                        lockPane.selectingLockWall = false;
+                        if (code !== 0 && lockPane.lockWallNotice === "") {
+                            lockPane.lockWallNotice = code === 2
+                                ? I18n.tr("Install zenity, kdialog, or yad to pick an image.")
+                                : I18n.tr("Could not update lock screen wallpaper.");
+                        }
+                    }
+                }
+                Process {
                     id: loginWallGet
-                    command: [Quickshell.env("HOME") + "/.local/bin/dew", "get-login-wallpaper"]
+                    command: ["sh", "-c",
+                        "p=$(cat \"$HOME/.config/dew/login-wallpaper\" 2>/dev/null | head -n1); "
+                        + "[ -n \"$p\" ] && [ -f \"$p\" ] && { printf '%s' \"$p\"; exit 0; }; "
+                        + "[ -f /var/lib/dew-greeter/sddm/wallpaper ] && printf '%s' /var/lib/dew-greeter/sddm/wallpaper"]
                     stdout: StdioCollector { onStreamFinished: { var p = text.trim(); if (p !== "") lockPane.loginWallpaper = p; } }
                 }
                 Process {
                     id: loginWallPickProc
                     command: ["sh", "-c",
-                        "f=$(zenity --file-selection --title='Choose login wallpaper' --file-filter='Images | *.png *.jpg *.jpeg *.webp' 2>/dev/null || kdialog --getopenfilename \"$HOME/Pictures\" 'image/png image/jpeg image/webp' 2>/dev/null); "
-                        + "[ -n \"$f\" ] || exit 0; "
-                        + "\"$HOME/.local/bin/dew\" set-login-wallpaper \"$f\" && "
-                        + "(command -v dew-greeter-sync >/dev/null 2>&1 && dew-greeter-sync --quiet >/dev/null 2>&1 || true)"]
+                        "if command -v zenity >/dev/null 2>&1; then "
+                        + "f=$(zenity --file-selection --title='Choose login wallpaper' --file-filter='Images | *.png *.jpg *.jpeg *.webp *.avif' 2>/dev/null) || exit 0; "
+                        + "elif command -v kdialog >/dev/null 2>&1; then "
+                        + "f=$(kdialog --getopenfilename \"$HOME/Pictures\" 'image/png image/jpeg image/webp image/avif' 2>/dev/null) || exit 0; "
+                        + "elif command -v yad >/dev/null 2>&1; then "
+                        + "f=$(yad --file --title='Choose login wallpaper' --file-filter='Images | *.png *.jpg *.jpeg *.webp *.avif' 2>/dev/null) || exit 0; "
+                        + "else exit 2; fi; "
+                        + "[ -n \"$f\" ] && [ -f \"$f\" ] || exit 0; "
+                        + "mkdir -p \"$HOME/.config/dew\" && printf '%s\\n' \"$f\" > \"$HOME/.config/dew/login-wallpaper\"; "
+                        + "if [ -d /var/lib/dew-greeter/sddm ] && [ -w /var/lib/dew-greeter/sddm ]; then "
+                        + "cp -f \"$f\" /var/lib/dew-greeter/sddm/wallpaper.new && mv -f /var/lib/dew-greeter/sddm/wallpaper.new /var/lib/dew-greeter/sddm/wallpaper && chmod 644 /var/lib/dew-greeter/sddm/wallpaper; "
+                        + "elif [ -x \"$HOME/.local/bin/dew\" ]; then \"$HOME/.local/bin/dew\" set-login-wallpaper \"$f\" >/dev/null; "
+                        + "elif command -v dew >/dev/null 2>&1; then dew set-login-wallpaper \"$f\" >/dev/null; fi; "
+                        + "(command -v dew-greeter-sync >/dev/null 2>&1 && dew-greeter-sync --quiet >/dev/null 2>&1 || true); "
+                        + "printf '%s' \"$f\""]
                     stdout: StdioCollector {
                         onStreamFinished: {
                             var p = text.trim();
@@ -3675,13 +3754,31 @@ Scope {
                     onExited: (code, status) => {
                         lockPane.selectingLoginWall = false;
                         if (code !== 0 && lockPane.loginWallNotice === "") {
-                            lockPane.loginWallNotice = I18n.tr("Could not update login screen wallpaper.");
+                            lockPane.loginWallNotice = code === 2
+                                ? I18n.tr("Install zenity, kdialog, or yad to pick an image.")
+                                : I18n.tr("Could not update login screen wallpaper.");
                         }
                     }
                 }
+
+                // ── Top mode switcher: Lock Screen vs Login Screen ──
+                SSegmented {
+                    t: pal
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    model: ["Lock Screen", "Login Screen"]
+                    segWidth: 140
+                    current: lockPane.isLogin ? 1 : 0
+                    onPicked: i => {
+                        lockPane.isLogin = (i === 1);
+                        lockPane.lockWallNotice = "";
+                        lockPane.loginWallNotice = "";
+                    }
+                }
+
                 SCard {
                     t: pal
                     SRow {
+                        visible: !lockPane.isLogin
                         t: pal; title: I18n.tr("Now Playing position")
                         subtitle: I18n.tr("You can also drag it on the lock screen")
                         SSegmented {
@@ -3695,15 +3792,82 @@ Scope {
                         }
                     }
                     SRow {
+                        visible: !lockPane.isLogin
                         t: pal; title: I18n.tr("Album background when the cover is enlarged")
                         SSwitch { t: pal; checked: root.bar ? root.bar.lockArtBackground : true; onToggled: v => { if (root.bar) root.bar.lockArtBackground = v; } }
                     }
                     SRow {
                         t: pal; title: I18n.tr("24-hour clock")
-                        subtitle: I18n.tr("Shared with the menu bar clock")
-                        SSwitch { t: pal; checked: root.bar ? root.bar.use24h : true; onToggled: v => { if (root.bar) root.bar.use24h = v; } }
+                        subtitle: lockPane.isLogin ? I18n.tr("Shown on the SDDM login screen") : I18n.tr("Shared with the menu bar clock")
+                        SSwitch {
+                            t: pal
+                            checked: root.bar ? (lockPane.isLogin ? root.bar.loginUse24h : root.bar.use24h) : true
+                            onToggled: v => {
+                                if (!root.bar) return;
+                                if (lockPane.isLogin) root.bar.loginUse24h = v;
+                                else root.bar.use24h = v;
+                            }
+                        }
                     }
                     SRow {
+                        visible: !lockPane.isLogin
+                        t: pal; title: I18n.tr("Lock screen wallpaper")
+                        subtitle: root.bar && root.bar.lockWallpaper !== "" ? I18n.tr("Custom wallpaper active") : I18n.tr("Using desktop wallpaper")
+                        Row {
+                            spacing: 10
+                            Rectangle {
+                                width: 96; height: 54; radius: 8
+                                color: pal.ctrl
+                                border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.16)
+                                clip: true
+                                anchors.verticalCenter: parent.verticalCenter
+                                readonly property string effWall: root.bar ? (root.bar.lockWallpaper !== "" ? root.bar.lockWallpaper : root.bar.wallpaperPath) : ""
+                                Image {
+                                    id: lockWallImg
+                                    anchors.fill: parent
+                                    cache: false
+                                    fillMode: Image.PreserveAspectCrop
+                                    sourceSize: Qt.size(192, 108)
+                                    source: parent.effWall !== "" ? ("file://" + parent.effWall + "?" + lockPane.lockWallVer) : ""
+                                    visible: status === Image.Ready
+                                }
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: lockWallImg.status !== Image.Ready
+                                    text: I18n.tr("Desktop")
+                                    color: pal.text2
+                                    font.family: pal.fam
+                                    font.pixelSize: 11
+                                }
+                            }
+                            SButton {
+                                t: pal
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: lockPane.selectingLockWall ? I18n.tr("Selecting…") : I18n.tr("Select…")
+                                enabled: !lockPane.selectingLockWall
+                                onClicked: {
+                                    lockPane.lockWallNotice = "";
+                                    lockPane.selectingLockWall = true;
+                                    lockWallPickProc.running = true;
+                                }
+                            }
+                            SButton {
+                                t: pal
+                                visible: root.bar && root.bar.lockWallpaper !== ""
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: I18n.tr("Use Desktop")
+                                onClicked: {
+                                    if (root.bar) {
+                                        root.bar.lockWallpaper = "";
+                                        lockPane.lockWallVer++;
+                                        lockPane.lockWallNotice = I18n.tr("Reset to desktop wallpaper.");
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    SRow {
+                        visible: lockPane.isLogin
                         t: pal; title: I18n.tr("Login screen wallpaper")
                         subtitle: I18n.tr("Shown behind the SDDM login screen on boot")
                         Row {
@@ -3714,17 +3878,19 @@ Scope {
                                 border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.16)
                                 clip: true
                                 anchors.verticalCenter: parent.verticalCenter
+                                readonly property string effLoginWall: lockPane.loginWallpaper !== "" ? lockPane.loginWallpaper : (root.bar ? root.bar.wallpaperPath : "")
                                 Image {
+                                    id: loginWallImg
                                     anchors.fill: parent
                                     cache: false
                                     fillMode: Image.PreserveAspectCrop
                                     sourceSize: Qt.size(192, 108)
-                                    source: lockPane.loginWallpaper !== "" ? ("file://" + lockPane.loginWallpaper + "?" + lockPane.loginWallVer) : ""
+                                    source: parent.effLoginWall !== "" ? ("file://" + parent.effLoginWall + "?" + lockPane.loginWallVer) : ""
                                     visible: status === Image.Ready
                                 }
                                 Text {
                                     anchors.centerIn: parent
-                                    visible: parent.children[0].status !== Image.Ready
+                                    visible: loginWallImg.status !== Image.Ready
                                     text: I18n.tr("None")
                                     color: pal.text2
                                     font.family: pal.fam
@@ -3742,9 +3908,24 @@ Scope {
                                     loginWallPickProc.running = true;
                                 }
                             }
+                            SButton {
+                                t: pal
+                                visible: lockPane.loginWallpaper !== "" && lockPane.loginWallpaper !== "/var/lib/dew-greeter/sddm/wallpaper"
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: I18n.tr("Use Desktop")
+                                onClicked: {
+                                    lockPane.loginWallpaper = "";
+                                    lockPane.loginWallVer++;
+                                    lockPane.loginWallNotice = I18n.tr("Reset to desktop wallpaper.");
+                                    Quickshell.execDetached(["sh", "-c",
+                                        "rm -f \"$HOME/.config/dew/login-wallpaper\"; "
+                                        + "(command -v dew-greeter-sync >/dev/null 2>&1 && dew-greeter-sync --quiet >/dev/null 2>&1 || true)"]);
+                                }
+                            }
                         }
                     }
                     SRow {
+                        visible: lockPane.isLogin
                         t: pal; title: I18n.tr("SDDM service")
                         subtitle: I18n.tr("Restarting SDDM ends your current session; sudo runs in a terminal")
                         SButton {
@@ -3754,12 +3935,13 @@ Scope {
                         }
                     }
                 }
-                SLabel { t: pal; visible: lockPane.loginWallNotice !== ""; text: lockPane.loginWallNotice }
+                SLabel { t: pal; visible: !lockPane.isLogin && lockPane.lockWallNotice !== ""; text: lockPane.lockWallNotice }
+                SLabel { t: pal; visible: lockPane.isLogin && lockPane.loginWallNotice !== ""; text: lockPane.loginWallNotice }
                 // ── Clock ──
                 // the clock fonts, loaded straight from their files so the previews never fall back to another face
                 FontLoader { id: fNunito; source: "file://" + Quickshell.env("HOME") + "/.local/share/fonts/Nunito/Nunito.ttf" }
                 FontLoader { id: fSerif; source: "file://" + Quickshell.env("HOME") + "/.local/share/fonts/NotoSerifDisplay/NotoSerifDisplay.ttf" }
-                SLabel { t: pal; text: I18n.tr("Clock"); font.weight: Font.DemiBold; topPadding: 6 }
+                SLabel { t: pal; text: lockPane.isLogin ? I18n.tr("Login Clock") : I18n.tr("Clock"); font.weight: Font.DemiBold; topPadding: 6 }
                 SCard {
                     t: pal
                     // preset tiles
@@ -3779,7 +3961,7 @@ Scope {
                                 delegate: Column {
                                     id: tile
                                     required property var modelData
-                                    readonly property bool sel: root.bar && root.bar.lockClockStyle === modelData.id
+                                    readonly property bool sel: lockPane.ckStyle === modelData.id
                                     spacing: 6
                                     Rectangle {
                                         width: 92; height: 92; radius: 14
@@ -3799,7 +3981,14 @@ Scope {
                                             style: tile.modelData.liquid ? Text.Outline : Text.Normal
                                             styleColor: Qt.rgba(1, 1, 1, 0.85)
                                         }
-                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (root.bar) root.bar.applyLockClockPreset(tile.modelData.id) }
+                                        MouseArea {
+                                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                if (!root.bar) return;
+                                                if (lockPane.isLogin) root.bar.applyLoginClockPreset(tile.modelData.id);
+                                                else root.bar.applyLockClockPreset(tile.modelData.id);
+                                            }
+                                        }
                                     }
                                     Text { anchors.horizontalCenter: parent.horizontalCenter; text: I18n.tr(tile.modelData.name); color: tile.sel ? pal.accent : pal.text; font.family: root.fontForWeight((tile.sel ? Font.DemiBold : Font.Normal), pal.fam); font.pixelSize: 12; font.weight: tile.sel ? Font.DemiBold : Font.Normal }
                                 }
@@ -3812,8 +4001,8 @@ Scope {
                             t: pal
                             model: ["Rounded", "Serif", "Default"]
                             readonly property var ids: ["rounded", "serif", "inter"]
-                            current: Math.max(0, ids.indexOf(root.bar ? root.bar.lockClockFont : "rounded"))
-                            onPicked: i => { if (root.bar) { root.bar.lockClockFont = ids[i]; root.bar.lockClockStyle = "custom"; } }
+                            current: Math.max(0, ids.indexOf(lockPane.ckFont))
+                            onPicked: i => lockPane.setClock("font", ids[i])
                         }
                     }
                     SRow {
@@ -3821,8 +4010,8 @@ Scope {
                         SSlider {
                             t: pal; resetValue: 680; width: 220; from: 100; to: 1000; stepSize: 10
                             leftLabel: I18n.tr("Thin"); rightLabel: I18n.tr("Heavy")
-                            value: root.bar ? root.bar.lockClockWeight : 680
-                            onMoved: v => { if (root.bar) { root.bar.lockClockWeight = Math.round(v); root.bar.lockClockStyle = "custom"; } }
+                            value: lockPane.ckWeight
+                            onMoved: v => lockPane.setClock("weight", Math.round(v))
                         }
                     }
                     SRow {
@@ -3830,18 +4019,18 @@ Scope {
                         subtitle: I18n.tr("Solid glows with a hint of the wallpaper; Glass is Liquid Glass that catches the light")
                         SSegmented {
                             t: pal; model: ["Solid", "Glass"]; segWidth: 80
-                            current: root.bar && root.bar.lockClockMaterial === "solid" ? 0 : 1
-                            onPicked: i => { if (root.bar) { root.bar.lockClockMaterial = i === 0 ? "solid" : "glass"; root.bar.lockClockStyle = "custom"; } }
+                            current: lockPane.ckMaterial === "solid" ? 0 : 1
+                            onPicked: i => lockPane.setClock("material", i === 0 ? "solid" : "glass")
                         }
                     }
                     SRow {
-                        t: pal; title: root.bar && root.bar.lockClockMaterial === "solid" ? I18n.tr("Brightness") : I18n.tr("Glass")
+                        t: pal; title: lockPane.ckMaterial === "solid" ? I18n.tr("Brightness") : I18n.tr("Glass")
                         SSlider {
                             t: pal; resetValue: 0.6; width: 220; from: 0; to: 1
-                            leftLabel: root.bar && root.bar.lockClockMaterial === "solid" ? I18n.tr("Subtle") : I18n.tr("Clear")
-                            rightLabel: root.bar && root.bar.lockClockMaterial === "solid" ? I18n.tr("Bright") : I18n.tr("Frosted")
-                            value: root.bar ? root.bar.lockClockIntensity : 0.6
-                            onMoved: v => { if (root.bar) { root.bar.lockClockIntensity = v; root.bar.lockClockStyle = "custom"; } }
+                            leftLabel: lockPane.ckMaterial === "solid" ? I18n.tr("Subtle") : I18n.tr("Clear")
+                            rightLabel: lockPane.ckMaterial === "solid" ? I18n.tr("Bright") : I18n.tr("Frosted")
+                            value: lockPane.ckIntensity
+                            onMoved: v => lockPane.setClock("intensity", v)
                         }
                     }
                     SRow {
@@ -3852,14 +4041,14 @@ Scope {
                                 model: ["#FFFFFF", "#FFE7C2", "#FFC2D6", "#D9C8FF", "#BFE3FF", "#C6F2D6", "#FFF3A8"]
                                 delegate: Rectangle {
                                     required property string modelData
-                                    readonly property bool sel: root.bar && root.bar.lockClockTint.toUpperCase() === modelData
+                                    readonly property bool sel: lockPane.ckTint.toUpperCase() === modelData
                                     width: 22; height: 22; radius: 11
                                     color: modelData
                                     border.width: sel ? 2.5 : 1
                                     border.color: sel ? pal.accent : Qt.rgba(0, 0, 0, 0.2)
                                     scale: swMa.pressed ? 0.88 : 1
                                     Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutQuint } }
-                                    MouseArea { id: swMa; anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor; onClicked: if (root.bar) root.bar.lockClockTint = parent.modelData }
+                                    MouseArea { id: swMa; anchors.fill: parent; anchors.margins: -3; cursorShape: Qt.PointingHandCursor; onClicked: lockPane.setClock("tint", parent.modelData) }
                                 }
                             }
                         }
@@ -3868,12 +4057,13 @@ Scope {
                         t: pal; title: I18n.tr("Date")
                         SSegmented {
                             t: pal; model: ["Friday, October 16", "Fri Oct 16"]; segWidth: 130
-                            current: root.bar && root.bar.lockClockDate === "short" ? 1 : 0
-                            onPicked: i => { if (root.bar) { root.bar.lockClockDate = i === 1 ? "short" : "long"; root.bar.lockClockStyle = "custom"; } }
+                            current: lockPane.ckDate === "short" ? 1 : 0
+                            onPicked: i => lockPane.setClock("date", i === 1 ? "short" : "long")
                         }
                     }
                 }
                 Row {
+                    visible: !lockPane.isLogin
                     spacing: 8
                     // a 6-second look at the lock screen (no real lock) with the settings above
                     SButton {
@@ -3881,10 +4071,31 @@ Scope {
                         onClicked: {
                             var b = root.bar;
                             var cfg = JSON.stringify({ f: b.lockClockFont, w: b.lockClockWeight, m: b.lockClockMaterial, i: b.lockClockIntensity, c: b.lockClockTint, d: b.lockClockDate });
-                            Quickshell.execDetached(["sh", "-c", "DEWLOCK_PREVIEW=1 DEWLOCK_CLOCK=\"$1\" timeout 6 qs -c DewLock >/dev/null 2>&1", "sh", cfg]);
+                            var wp = b.lockWallpaper !== "" ? b.lockWallpaper : b.wallpaperPath;
+                            Quickshell.execDetached(["sh", "-c", "DEWLOCK_PREVIEW=1 DEWLOCK_CLOCK=\"$1\" DEWLOCK_WALLPAPER=\"$2\" timeout 6 qs -c DewLock >/dev/null 2>&1", "sh", cfg, wp]);
                         }
                     }
                     SButton { t: pal; text: I18n.tr("Lock Screen Now"); onClicked: { prefsWindow.visible = false; Quickshell.execDetached(["sh", "-c", "pgrep -f -- \"-c [D]ewLock\" >/dev/null 2>&1 || qs -c DewLock"]); } }
+                }
+                Row {
+                    visible: lockPane.isLogin
+                    spacing: 8
+                    SButton {
+                        t: pal; text: I18n.tr("Preview")
+                        onClicked: {
+                            Quickshell.execDetached(["sh", "-c",
+                                "(command -v dew-greeter-sync >/dev/null 2>&1 && dew-greeter-sync --quiet >/dev/null 2>&1 || true); "
+                                + "t=/usr/share/sddm/themes/dew-sddm; [ -d \"$t\" ] || t=\"$HOME/.config/quickshell/DewGreeter/sddm\"; "
+                                + "timeout 8 sddm-greeter-qt6 --test-mode --theme \"$t\" >/dev/null 2>&1"]);
+                        }
+                    }
+                    SButton {
+                        t: pal; text: I18n.tr("Log Out Now")
+                        onClicked: {
+                            prefsWindow.visible = false;
+                            if (root.bar) root.bar.logOut();
+                        }
+                    }
                 }
             }
         }

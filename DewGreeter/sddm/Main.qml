@@ -243,12 +243,12 @@ Rectangle {
         }
     }
 
-    // Top-right session selector pill + dropdown menu
+    // Top-left session selector pill + dropdown menu
     Item {
         id: sessionPicker
         z: 10
         anchors.top: parent.top
-        anchors.right: parent.right
+        anchors.left: parent.left
         anchors.margins: 28 * root.u
         width: sessPill.width
         height: sessPill.height
@@ -302,7 +302,7 @@ Rectangle {
             visible: root.sessionMenuOpen && sessionModel && sessionModel.rowCount() > 0
             anchors.top: sessPill.bottom
             anchors.topMargin: 8 * root.u
-            anchors.right: sessPill.right
+            anchors.left: sessPill.left
             width: 220 * root.u
             height: sessMenuCol.implicitHeight + 12 * root.u
             radius: 14 * root.u

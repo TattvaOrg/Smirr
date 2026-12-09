@@ -53,11 +53,18 @@ if [ -d "$R/users" ]; then
 fi
 name=$(getent passwd "$U" | cut -d: -f5 | cut -d, -f1); name="${name:-$U}"
 
-# ── look: the settings DewLock reads ──
-h=$(jq -r 'if .use24h == false then "false" else "true" end' "$S" 2>/dev/null); [ "$h" = false ] || h=true
+# ── look: independent Login Screen config (falls back to Lock Screen defaults if unset) ──
+h=$(jq -r 'if .loginUse24h == false then "false" elif .loginUse24h == true then "true" elif .use24h == false then "false" else "true" end' "$S" 2>/dev/null); [ "$h" = false ] || h=true
 lang=$(jq -r '.language // "auto"' "$S" 2>/dev/null); lang="${lang:-auto}"
 accent=$(jq -r '.accent // "#0A84FF"' "$S" 2>/dev/null); accent="${accent:-#0A84FF}"
-clock=$(jq -c '{f: .lockClockFont, w: .lockClockWeight, m: .lockClockMaterial, d: .lockClockDate, i: .lockClockIntensity, c: .lockClockTint}' "$S" 2>/dev/null)
+clock=$(jq -c '{
+  f: (.loginClockFont // .lockClockFont),
+  w: (.loginClockWeight // .lockClockWeight),
+  m: (.loginClockMaterial // .lockClockMaterial),
+  d: (.loginClockDate // .lockClockDate),
+  i: (.loginClockIntensity // .lockClockIntensity),
+  c: (.loginClockTint // .lockClockTint)
+}' "$S" 2>/dev/null)
 [ -n "$clock" ] || clock='{}'
 
 # ── keyboard layout of the running system / Niri session ──
