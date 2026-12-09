@@ -4996,6 +4996,7 @@ Scope {
     readonly property string drizzleConfigPath: drizzleConfigDir + "/config.toml"
     property var drizzleConfig: DC.defaultConfig()
     property int drizzleRev: 0
+    property bool drizzleReady: false
     property int selectedBarIdx: 0
 
     function activeBarConfig() {
@@ -5098,10 +5099,12 @@ Scope {
                     }
                 }
             } catch (err) { }
+            root.drizzleReady = true;
         }
         onLoadFailed: {
             root.drizzleConfig = DC.defaultConfig();
             root.drizzleRev++;
+            root.drizzleReady = true;
             root.startGlass();
         }
     }
