@@ -299,6 +299,21 @@ Item {
         return items;
     }
 
+    function cycleGroupWindow(item, delta) {
+        if (!item || !item.wins || item.wins.length === 0) return;
+        var wins = item.wins;
+        if (wins.length === 1) {
+            if (wins[0] && wins[0].activate) wins[0].activate();
+            return;
+        }
+        var cur = -1;
+        for (var i = 0; i < wins.length; i++) {
+            if (wins[i] && wins[i].activated) { cur = i; break; }
+        }
+        var nextIdx = cur < 0 ? 0 : ((cur + delta + wins.length) % wins.length);
+        if (wins[nextIdx] && wins[nextIdx].activate) wins[nextIdx].activate();
+    }
+
     function launchOrFocus(item) {
         if (!item || !host) return;
         if (item.isDewSettings) {
@@ -310,8 +325,8 @@ Item {
             else if (item.toplevel && item.toplevel.activate) item.toplevel.activate();
             return;
         }
-        if (item.toplevel && item.wins && item.wins.length > 0) {
-            if (item.toplevel.activate) item.toplevel.activate();
+        if (item.wins && item.wins.length > 0) {
+            cycleGroupWindow(item, 1);
             return;
         }
         var ent = null;
@@ -390,7 +405,7 @@ Item {
             readonly property real magRad: barCfg.magnification_radius || 88
             readonly property real animMult: dRoot.allowAnimations ? (1.0 / Math.max(0.25, barCfg.animation_speed || 1.0)) : 0.0
             readonly property real dockThickness: iconSz + 18
-            readonly property real surfaceBreadth: Math.round(iconSz * magScale + marginPx + 64)
+            readonly property real surfaceBreadth: Math.round(iconSz * magScale + marginPx + 190)
 
             implicitWidth: isVert ? surfaceBreadth : (screen ? screen.width : 1920)
             implicitHeight: isVert ? (screen ? screen.height : 1080) : surfaceBreadth
@@ -405,7 +420,19 @@ Item {
             property bool pointerHovering: false
             property bool edgeHot: false
             property var menuItem: null
+            property var previewItem: null
+            property real previewAnchorCoord: 0
+            property bool previewHovered: false
             property int hoveredIdx: -1
+            Timer {
+                id: previewHideTimer
+                interval: 220
+                onTriggered: {
+                    if (!barWin.previewHovered && barWin.hoveredIdx < 0) {
+                        barWin.previewItem = null;
+                    }
+                }
+            }
             property real rawMx: -1
             property real mx: -1
             property real strength: (pointerHovering && barCfg.magnification_enabled && dRoot.allowAnimations) ? 1 : 0
@@ -440,7 +467,7 @@ Item {
             }
 
             readonly property bool tucked: {
-                if (menuItem !== null) return false;
+                if (menuItem !== null || previewItem !== null) return false;
                 if (pointerHovering || edgeHot) return false;
                 if (barCfg.visibility === "auto-hide") return true;
                 if (barCfg.visibility === "smart-hide") return smartShouldHide;
@@ -457,10 +484,15 @@ Item {
 
             Item {
                 id: maskProxy
-                x: barWin.tucked ? (barWin.isRight ? barWin.width - 4 : 0) : (menuOverlay.visible ? 0 : dockPill.x - 16)
-                y: barWin.tucked ? (barWin.isBottom ? barWin.height - 4 : 0) : (menuOverlay.visible ? 0 : dockPill.y - 16)
-                width: barWin.tucked ? (barWin.isVert ? 4 : barWin.width) : (menuOverlay.visible ? barWin.width : dockPill.width + 32)
-                height: barWin.tucked ? (barWin.isVert ? barWin.height : 4) : (menuOverlay.visible ? barWin.height : dockPill.height + 32)
+                readonly property bool hasPreview: previewPopup.visible
+                readonly property real minX: hasPreview ? Math.min(dockPill.x - 16, previewPopup.x - 8) : (dockPill.x - 16)
+                readonly property real minY: hasPreview ? Math.min(dockPill.y - 16, previewPopup.y - 8) : (dockPill.y - 16)
+                readonly property real maxX: hasPreview ? Math.max(dockPill.x + dockPill.width + 16, previewPopup.x + previewPopup.width + 8) : (dockPill.x + dockPill.width + 16)
+                readonly property real maxY: hasPreview ? Math.max(dockPill.y + dockPill.height + 16, previewPopup.y + previewPopup.height + 8) : (dockPill.y + dockPill.height + 16)
+                x: barWin.tucked ? (barWin.isRight ? barWin.width - 4 : 0) : (menuOverlay.visible ? 0 : minX)
+                y: barWin.tucked ? (barWin.isBottom ? barWin.height - 4 : 0) : (menuOverlay.visible ? 0 : minY)
+                width: barWin.tucked ? (barWin.isVert ? 4 : barWin.width) : (menuOverlay.visible ? barWin.width : Math.max(1, maxX - minX))
+                height: barWin.tucked ? (barWin.isVert ? barWin.height : 4) : (menuOverlay.visible ? barWin.height : Math.max(1, maxY - minY))
             }
 
             MouseArea {
@@ -794,9 +826,9 @@ Item {
                                     color: iconSlot.modelData.active ? (dRoot.host ? dRoot.host.accent : "#0A84FF") : (dockPill.isDark ? "#EBEBF5" : "#3A3A3C")
                                 }
 
-                                // Hover tooltip (explicit x/y)
+                                // Hover tooltip (explicit x/y, hidden when multi-window preview strip is active)
                                 Rectangle {
-                                    visible: dRoot.allowTooltips && barWin.hoveredIdx === iconSlot.index && barWin.menuItem === null
+                                    visible: dRoot.allowTooltips && barWin.hoveredIdx === iconSlot.index && barWin.menuItem === null && !(barCfg.window_grouping === "badge" && iconSlot.modelData.count > 1)
                                     width: tipLbl.implicitWidth + 16
                                     height: 24
                                     radius: 8
@@ -818,8 +850,29 @@ Item {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                    onEntered: barWin.hoveredIdx = iconSlot.index
-                                    onExited: if (barWin.hoveredIdx === iconSlot.index) barWin.hoveredIdx = -1
+                                    onEntered: {
+                                        barWin.hoveredIdx = iconSlot.index;
+                                        previewHideTimer.stop();
+                                        if (barCfg.window_grouping === "badge" && iconSlot.modelData.wins && iconSlot.modelData.wins.length > 1) {
+                                            barWin.previewItem = iconSlot.modelData;
+                                            barWin.previewAnchorCoord = barWin.isVert
+                                                ? (dockPill.y + itemsGrid.y + iconSlot.y + iconSlot.height / 2)
+                                                : (dockPill.x + itemsGrid.x + iconSlot.x + iconSlot.width / 2);
+                                        } else {
+                                            barWin.previewItem = null;
+                                        }
+                                    }
+                                    onExited: {
+                                        if (barWin.hoveredIdx === iconSlot.index) barWin.hoveredIdx = -1;
+                                        if (barWin.previewItem !== null) previewHideTimer.restart();
+                                    }
+                                    onWheel: wheel => {
+                                        if (iconSlot.modelData.wins && iconSlot.modelData.wins.length > 1) {
+                                            var step = wheel.angleDelta.y > 0 ? -1 : 1;
+                                            dRoot.cycleGroupWindow(iconSlot.modelData, step);
+                                            wheel.accepted = true;
+                                        }
+                                    }
                                     onPressed: mouse => {
                                         if (mouse.button === Qt.LeftButton && barCfg.drag_reorder_enabled && iconSlot.modelData.pinned) {
                                             barWin.dragAppId = iconSlot.modelData.appId;
@@ -833,6 +886,7 @@ Item {
                                     }
                                     onClicked: mouse => {
                                         if (mouse.button === Qt.RightButton) {
+                                            barWin.previewItem = null;
                                             barWin.menuItem = iconSlot.modelData;
                                         } else {
                                             if (barCfg.bounce_enabled && dRoot.allowAnimations && iconSlot.modelData.kind !== "applet" && iconSlot.modelData.count === 0) {
@@ -840,6 +894,142 @@ Item {
                                             }
                                             dRoot.launchOrFocus(iconSlot.modelData);
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Multi-window hover preview strip (Badge mode with 2+ windows)
+            Rectangle {
+                id: previewPopup
+                visible: barWin.previewItem !== null && barWin.menuItem === null && barWin.previewItem.wins && barWin.previewItem.wins.length > 1
+                width: previewRow.implicitWidth + 16
+                height: previewRow.implicitHeight + 16
+                radius: 14
+                color: dockPill.isDark ? Qt.rgba(0.11, 0.11, 0.13, 0.92) : Qt.rgba(0.97, 0.97, 0.99, 0.94)
+                border.width: 1
+                border.color: dockPill.isDark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(0, 0, 0, 0.12)
+
+                x: {
+                    if (barWin.isLeft) return dockPill.x + dockPill.width + 10;
+                    if (barWin.isRight) return dockPill.x - width - 10;
+                    return Math.max(12, Math.min(barWin.width - width - 12, Math.round(barWin.previewAnchorCoord - width / 2)));
+                }
+                y: {
+                    if (barWin.isTop) return dockPill.y + dockPill.height + 10;
+                    if (barWin.isBottom) return Math.max(6, dockPill.y - height - 10);
+                    return Math.max(12, Math.min(barWin.height - height - 12, Math.round(barWin.previewAnchorCoord - height / 2)));
+                }
+
+                HoverHandler {
+                    onHoveredChanged: {
+                        barWin.previewHovered = hovered;
+                        if (hovered) {
+                            previewHideTimer.stop();
+                            untuckDelay.stop();
+                        } else {
+                            previewHideTimer.restart();
+                        }
+                    }
+                }
+
+                Grid {
+                    id: previewRow
+                    anchors.centerIn: parent
+                    columns: barWin.isVert ? 1 : 999
+                    spacing: 8
+
+                    Repeater {
+                        model: (barWin.previewItem && barWin.previewItem.wins) ? barWin.previewItem.wins : []
+                        delegate: Rectangle {
+                            id: pCard
+                            required property var modelData
+                            width: 148
+                            height: 106
+                            radius: 10
+                            color: dockPill.isDark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05)
+                            border.width: (modelData && modelData.activated) ? 2 : 1
+                            border.color: (modelData && modelData.activated)
+                                ? (dRoot.host ? dRoot.host.accent : "#0A84FF")
+                                : (pCardMa.containsMouse ? (dockPill.isDark ? Qt.rgba(1, 1, 1, 0.35) : Qt.rgba(0, 0, 0, 0.25)) : "transparent")
+
+                            Text {
+                                id: pTitle
+                                anchors.top: parent.top
+                                anchors.left: parent.left
+                                anchors.right: closeBtn.left
+                                anchors.topMargin: 6
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 4
+                                elide: Text.ElideRight
+                                text: (pCard.modelData && pCard.modelData.title) ? pCard.modelData.title : (barWin.previewItem ? barWin.previewItem.name : "")
+                                font.pixelSize: 11
+                                font.bold: !!(pCard.modelData && pCard.modelData.activated)
+                                color: dockPill.isDark ? "#F2F2F7" : "#1C1C1E"
+                            }
+
+                            Item {
+                                anchors.top: pTitle.bottom
+                                anchors.bottom: parent.bottom
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.margins: 6
+                                clip: true
+
+                                ScreencopyView {
+                                    id: pThumb
+                                    anchors.fill: parent
+                                    visible: !!(dRoot.host && dRoot.host.windowCapture && captureSource !== null)
+                                    captureSource: (dRoot.host && dRoot.host.windowCapture && pCard.modelData) ? pCard.modelData : null
+                                    live: previewPopup.visible
+                                }
+
+                                Image {
+                                    anchors.centerIn: parent
+                                    width: 36; height: 36
+                                    visible: !pThumb.visible
+                                    source: (dRoot.host && barWin.previewItem && barWin.previewItem.icon) ? dRoot.host.iconSrc(barWin.previewItem.icon) : ""
+                                    fillMode: Image.PreserveAspectFit
+                                    smooth: true
+                                }
+                            }
+
+                            MouseArea {
+                                id: pCardMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: {
+                                    var tl = pCard.modelData;
+                                    barWin.previewItem = null;
+                                    if (tl && tl.activate) tl.activate();
+                                }
+                            }
+
+                            Rectangle {
+                                id: closeBtn
+                                width: 18; height: 18; radius: 9
+                                anchors.top: parent.top
+                                anchors.right: parent.right
+                                anchors.topMargin: 4
+                                anchors.rightMargin: 4
+                                visible: pCardMa.containsMouse || closeMa.containsMouse
+                                color: closeMa.containsMouse ? "#FF453A" : (dockPill.isDark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.14))
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "×"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    color: closeMa.containsMouse ? "#FFFFFF" : (dockPill.isDark ? "#FFFFFF" : "#1C1C1E")
+                                }
+                                MouseArea {
+                                    id: closeMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    onClicked: {
+                                        if (pCard.modelData && pCard.modelData.close) pCard.modelData.close();
                                     }
                                 }
                             }
@@ -881,6 +1071,19 @@ Item {
                                 var it = barWin.menuItem;
                                 if (!it) return [];
                                 var list = [];
+                                if (it.wins && it.wins.length > 1) {
+                                    for (var w = 0; w < it.wins.length; w++) {
+                                        (function(tl) {
+                                            var prefix = (tl && tl.activated) ? "• " : "  ";
+                                            var wt = (tl && tl.title) ? tl.title : it.name;
+                                            if (wt.length > 26) wt = wt.slice(0, 25) + "…";
+                                            list.push({
+                                                label: prefix + wt,
+                                                act: function() { if (tl && tl.activate) tl.activate(); }
+                                            });
+                                        })(it.wins[w]);
+                                    }
+                                }
                                 if (it.kind !== "applet" && it.kind !== "minimized") {
                                     list.push({
                                         label: it.pinned ? "Remove from Dock" : "Keep in Dock",
