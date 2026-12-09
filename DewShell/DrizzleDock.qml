@@ -7,16 +7,14 @@ import "DrizzleConfig.js" as DC
 
 // Drizzle-inspired multi-bar Dock for DewShell.
 // Uses DewShell's native GLSL (dockglass.frag / liquidglass.frag) for Liquid Glass
-// and Dew's Blur mode, plus glassicon.frag for Normal / Inverse glass icons.
+// and Dew's Blur mode, plus glassicon.frag for Inverse glass icons.
 Item {
     id: dRoot
 
-    // Host DewDock.qml item (provides shared shell state, Niri/Toplevel helpers, Settings opener)
     required property var host
     required property var hub
     required property var bar
 
-    // Full Drizzle config object (loaded from ~/.config/drizzle/config.toml by host)
     property var config: DC.defaultConfig()
     property int configRev: 0
 
@@ -48,12 +46,27 @@ Item {
         onExited: (code, status) => dRoot.glassIconState = (code === 0 ? "ready" : "failed")
     }
 
-    // Effective bars list (either cfg.bars or synthesized primary bar)
+    // Effective bars list and stable ID list (prevents PanelWindow recreation on slider drags)
     readonly property var effectiveBars: {
         var _ = configRev;
         if (!host || !host.settingsReady || !host.dockEnabled) return [];
         var all = DC.effectiveBars(config);
         return all.filter(function(b) { return b && b.enabled !== false; });
+    }
+
+    readonly property var enabledBarIds: {
+        var list = effectiveBars;
+        var ids = [];
+        for (var i = 0; i < list.length; i++) ids.push(list[i].id);
+        return ids;
+    }
+
+    function barById(barId, _rev) {
+        var list = effectiveBars;
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].id === barId) return list[i];
+        }
+        return DC.defaultBar(barId || "bar-1", "Main Bar");
     }
 
     // Low-RAM effective feature flags
@@ -65,7 +78,45 @@ Item {
     readonly property bool allowHighRes: !lowRam || !!lowRamOpts.high_res_icons
     readonly property bool allowGpuGlass: !lowRam || !!lowRamOpts.gpu_glass
 
-    // Shared system stats for SystemMonitor applet (polled only when an enabled bar uses it)
+    // Launching bounce state (cleared when window opens or after 8 s)
+    property var launching: ({})
+    function markLaunching(key) {
+        if (!key) return;
+        var L = {};
+        for (var k in launching) L[k] = launching[k];
+        L[key] = Date.now();
+        launching = L;
+        launchPruneTimer.restart();
+    }
+    Timer {
+        id: launchPruneTimer
+        interval: 600
+        repeat: true
+        running: false
+        onTriggered: {
+            var now = Date.now();
+            var tls = ToplevelManager.toplevels ? ToplevelManager.toplevels.values : [];
+            var runningKeys = {};
+            for (var i = 0; i < tls.length; i++) {
+                if (!tls[i]) continue;
+                var aid = String(tls[i].appId || "");
+                var rk = host && host.normKey ? host.normKey(aid) : aid.toLowerCase();
+                runningKeys[rk] = true;
+            }
+            var L = {};
+            var any = false;
+            for (var k in dRoot.launching) {
+                if (!runningKeys[k] && now - dRoot.launching[k] < 8000) {
+                    L[k] = dRoot.launching[k];
+                    any = true;
+                }
+            }
+            dRoot.launching = L;
+            if (!any) launchPruneTimer.stop();
+        }
+    }
+
+    // Shared system stats for SystemMonitor applet
     readonly property bool needsSysMon: {
         if (!allowApplets) return false;
         for (var i = 0; i < effectiveBars.length; i++) {
@@ -149,9 +200,8 @@ Item {
         }
     }
 
-    // Helper: build dock items for a specific BarConfig
     function buildBarItems(barCfg) {
-        if (!host) return [];
+        if (!host || !barCfg) return [];
         var _ = host.rev + dRoot.configRev;
         var pinned = (barCfg.pinned_apps && barCfg.pinned_apps.length > 0)
             ? barCfg.pinned_apps
@@ -160,7 +210,6 @@ Item {
         var filter = barCfg.filter || "all";
         var grouping = barCfg.window_grouping || "badge";
 
-        // Map running toplevels by normalized appId
         var winByKey = {};
         var allWins = [];
         for (var i = 0; i < tls.length; i++) {
@@ -168,9 +217,6 @@ Item {
             if (!tl) continue;
             var appId = String(tl.appId || tl.title || "app");
             var key = host.normKey ? host.normKey(appId) : appId.toLowerCase();
-            if (filter === "workspace-focused" && tl.activated === false) {
-                // Keep activated or same-output windows; if Niri workspace info is absent, keep active
-            }
             if (!winByKey[key]) winByKey[key] = [];
             winByKey[key].push(tl);
             allWins.push({ tl: tl, key: key, appId: appId });
@@ -179,7 +225,7 @@ Item {
         var items = [];
         var seenPinned = {};
 
-        // 1. Pinned apps (unless filter === "open-only")
+        // 1. Pinned apps
         if (filter !== "open-only") {
             for (var p = 0; p < pinned.length; p++) {
                 var rawPin = String(pinned[p]);
@@ -226,7 +272,7 @@ Item {
             }
         }
 
-        // 2. Unpinned running windows (unless filter === "pinned-only")
+        // 2. Unpinned running windows
         if (filter !== "pinned-only") {
             if (grouping === "separate") {
                 for (var j = 0; j < allWins.length; j++) {
@@ -287,7 +333,7 @@ Item {
             }
         }
 
-        // 3. Minimized windows (Dew's Genie minimize integration)
+        // 3. Minimized windows (Dew's Genie minimize)
         if (host.minimized && host.minimized.length > 0 && filter !== "pinned-only") {
             for (var m = 0; m < host.minimized.length; m++) {
                 var minItem = host.minimized[m];
@@ -350,7 +396,6 @@ Item {
             if (item.toplevel.activate) item.toplevel.activate();
             return;
         }
-        // Launch app via DesktopEntries
         var ent = null;
         try { ent = DesktopEntries.byId(item.appId); } catch (e) {}
         if (!ent && DesktopEntries.heuristicLookup) {
@@ -389,21 +434,20 @@ Item {
         host.updateDrizzleBar(barCfg.id, { pinned_apps: list });
     }
 
-    // One PanelWindow per enabled Drizzle bar (on primary/selected monitor)
+    // One PanelWindow per enabled bar ID (stable ID model prevents recreation on slider drags)
     Variants {
-        model: dRoot.effectiveBars
+        model: dRoot.enabledBarIds
 
         PanelWindow {
             id: barWin
-            required property var modelData
-            readonly property var barCfg: modelData
+            required property string modelData
+            readonly property var barCfg: dRoot.barById(modelData, dRoot.configRev)
             readonly property bool isVert: barCfg.position === "left" || barCfg.position === "right"
             readonly property bool isTop: barCfg.position === "top"
             readonly property bool isBottom: barCfg.position === "bottom"
             readonly property bool isLeft: barCfg.position === "left"
             readonly property bool isRight: barCfg.position === "right"
 
-            // Monitor selection (respects Dew's monitor setting if set)
             screen: {
                 var screens = Quickshell.screens;
                 if (dRoot.host && dRoot.host.monitor !== "") {
@@ -427,9 +471,8 @@ Item {
             readonly property real magScale: (barCfg.magnification_enabled && dRoot.allowAnimations) ? (barCfg.magnification_scale || 1.55) : 1.0
             readonly property real magRad: barCfg.magnification_radius || 88
             readonly property real animMult: dRoot.allowAnimations ? (1.0 / Math.max(0.25, barCfg.animation_speed || 1.0)) : 0.0
-            readonly property int padAround: 14
             readonly property real dockThickness: iconSz + 18
-            readonly property real surfaceBreadth: Math.round(iconSz * magScale + marginPx + 56)
+            readonly property real surfaceBreadth: Math.round(iconSz * magScale + marginPx + 64)
 
             implicitWidth: isVert ? surfaceBreadth : (screen ? screen.width : 1920)
             implicitHeight: isVert ? (screen ? screen.height : 1080) : surfaceBreadth
@@ -441,13 +484,31 @@ Item {
             WlrLayershell.namespace: "dewdock"
             WlrLayershell.layer: WlrLayer.Top
 
-            // Auto-hide / Smart-hide state
             property bool pointerHovering: false
             property bool edgeHot: false
             property var menuItem: null
             property int hoveredIdx: -1
-            property real pointerPos: -1
+            property real rawMx: -1
+            property real mx: -1
+            property real strength: (pointerHovering && barCfg.magnification_enabled && dRoot.allowAnimations) ? 1 : 0
+            Behavior on strength {
+                enabled: dRoot.allowAnimations
+                NumberAnimation { duration: Math.round(140 * barWin.animMult); easing.type: Easing.OutCubic }
+            }
             property string dragAppId: ""
+
+            // Smooth pointer interpolation (from DewDock's proven magnification loop)
+            FrameAnimation {
+                running: dRoot.allowAnimations && (barWin.pointerHovering || barWin.strength > 0.01) && barWin.rawMx >= 0
+                onTriggered: {
+                    if (barWin.mx < 0) {
+                        barWin.mx = barWin.rawMx;
+                    } else {
+                        var speed = Math.min(0.55, 0.32 * (barCfg.animation_speed || 1.0));
+                        barWin.mx += (barWin.rawMx - barWin.mx) * speed;
+                    }
+                }
+            }
 
             readonly property bool smartShouldHide: {
                 if (barCfg.visibility !== "smart-hide") return false;
@@ -472,7 +533,6 @@ Item {
                 onTriggered: barWin.edgeHot = false
             }
 
-            // Mask: only the dock pill (or thin edge trigger when tucked) + open menu receive pointer events
             mask: Region { item: maskProxy }
 
             Item {
@@ -483,7 +543,6 @@ Item {
                 height: barWin.tucked ? (barWin.isVert ? barWin.height : 4) : (menuOverlay.visible ? barWin.height : dockPill.height + 32)
             }
 
-            // Thin edge trigger when tucked
             MouseArea {
                 anchors.fill: maskProxy
                 enabled: barWin.tucked
@@ -499,11 +558,9 @@ Item {
             // Main Dock Pill
             Item {
                 id: dockPill
-                readonly property real contentLen: itemsFlow.implicitWidth + itemsFlow.implicitHeight - (barWin.isVert ? itemsFlow.implicitWidth : itemsFlow.implicitHeight)
-                width: barWin.isVert ? barWin.dockThickness : Math.max(barWin.iconSz + 24, itemsFlow.implicitWidth + 24)
-                height: barWin.isVert ? Math.max(barWin.iconSz + 24, itemsFlow.implicitHeight + 24) : barWin.dockThickness
+                width: barWin.isVert ? barWin.dockThickness : Math.max(barWin.iconSz + 24, itemsGrid.implicitWidth + 24)
+                height: barWin.isVert ? Math.max(barWin.iconSz + 24, itemsGrid.implicitHeight + 24) : barWin.dockThickness
 
-                // Position along primary axis (alignment: start | center | end)
                 readonly property real edgePad: 16
                 x: {
                     if (barWin.isLeft) return barWin.tucked ? -width - 12 : barWin.marginPx;
@@ -520,14 +577,14 @@ Item {
                     return (barWin.height - height) / 2;
                 }
 
-                Behavior on x { enabled: dRoot.allowAnimations; NumberAnimation { duration: Math.round(220 * barWin.animMult); easing.type: Easing.OutCubic } }
-                Behavior on y { enabled: dRoot.allowAnimations; NumberAnimation { duration: Math.round(220 * barWin.animMult); easing.type: Easing.OutCubic } }
+                Behavior on x { enabled: dRoot.allowAnimations; NumberAnimation { duration: Math.round(200 * barWin.animMult); easing.type: Easing.OutCubic } }
+                Behavior on y { enabled: dRoot.allowAnimations; NumberAnimation { duration: Math.round(200 * barWin.animMult); easing.type: Easing.OutCubic } }
 
                 readonly property bool useGlass: barCfg.theme === "glass" && dRoot.allowGpuGlass && dRoot.host && dRoot.host.glassState === "ready"
                 readonly property bool isDark: dRoot.host ? dRoot.host.dockDark : true
                 readonly property real cornerR: dRoot.host ? Math.min(dRoot.host.cornerRadius, Math.min(width, height) / 2) : 18
 
-                // Fallback / Blur background
+                // Blur / Fallback background
                 Rectangle {
                     anchors.fill: parent
                     visible: !dockPill.useGlass
@@ -548,36 +605,70 @@ Item {
                         id: dg
                         readonly property real padPx: (dRoot.host && dRoot.host.dockGlassNew) ? 30 : 10
                         readonly property color edgeCol: (dRoot.bar && dRoot.bar.menuBorderColor) ? dRoot.bar.menuBorderColor : "#8A9AB5"
+                        readonly property string wallUrl: {
+                            if (!dRoot.host || !dRoot.host.wallpaperFor || !dRoot.host.fileUrl) return "";
+                            var sName = barWin.screen ? barWin.screen.name : "";
+                            return dRoot.host.fileUrl(dRoot.host.wallpaperFor(sName));
+                        }
 
-                        // Wallpaper / backdrop source for refraction
-                        Image {
-                            id: wallImg
+                        // Full-screen backdrop (wallpaper + live windows) with 160 px mirrored edge padding
+                        Item {
+                            id: flatRoot
                             visible: false
                             width: barWin.screen ? barWin.screen.width : 1920
                             height: barWin.screen ? barWin.screen.height : 1080
-                            source: dRoot.host && dRoot.host.wallpaperPath ? ("file://" + dRoot.host.wallpaperPath) : ""
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
+                            Rectangle { x: -160; y: -160; width: parent.width + 320; height: parent.height + 320; color: "#000000" }
+                            Item {
+                                id: bd
+                                anchors.fill: parent
+                                Image {
+                                    anchors.fill: parent
+                                    source: dg.wallUrl
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                }
+                                Repeater {
+                                    model: (dRoot.host && dRoot.host.windowCapture && dRoot.host.glassClients) ? dRoot.host.glassClients : []
+                                    delegate: ScreencopyView {
+                                        required property var modelData
+                                        x: modelData.x || 0
+                                        y: modelData.y || 0
+                                        width: modelData.w || 0
+                                        height: modelData.h || 0
+                                        captureSource: (dRoot.hub && dRoot.hub.tlFor) ? dRoot.hub.tlFor(modelData.id) : null
+                                        live: true
+                                        visible: captureSource !== null && width > 0 && height > 0
+                                    }
+                                }
+                            }
+                            ShaderEffectSource { id: flatSrc; anchors.fill: parent; sourceItem: bd; live: true; hideSource: false }
+                            ShaderEffectSource { x: flatRoot.width; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(flatRoot.width - 160, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: true; hideSource: false }
+                            ShaderEffectSource { x: -160; y: 0; width: 160; height: flatRoot.height; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, 160, flatRoot.height); textureMirroring: ShaderEffectSource.MirrorHorizontally; live: true; hideSource: false }
+                            ShaderEffectSource { x: 0; y: -160; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, 0, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: true; hideSource: false }
+                            ShaderEffectSource { x: 0; y: flatRoot.height; width: flatRoot.width; height: 160; sourceItem: flatSrc; sourceRect: Qt.rect(0, flatRoot.height - 160, flatRoot.width, 160); textureMirroring: ShaderEffectSource.MirrorVertically; live: true; hideSource: false }
                         }
+
+                        readonly property real screenOffX: barWin.isRight && barWin.screen ? (barWin.screen.width - barWin.width) : 0
+                        readonly property real screenOffY: barWin.isBottom && barWin.screen ? (barWin.screen.height - barWin.height) : 0
 
                         ShaderEffectSource {
                             id: bsrc
-                            sourceItem: wallImg.status === Image.Ready ? wallImg : null
+                            sourceItem: flatRoot
                             visible: false
-                            live: false
+                            live: true
                             sourceRect: Qt.rect(
-                                Math.max(0, (barWin.isRight ? barWin.screen.width - barWin.width : 0) + dockPill.x - dg.padPx),
-                                Math.max(0, (barWin.isBottom ? barWin.screen.height - barWin.height : 0) + dockPill.y - dg.padPx),
-                                dockPill.width + 2 * dg.padPx,
-                                dockPill.height + 2 * dg.padPx
+                                dg.screenOffX + dockPill.x - dg.padPx,
+                                dg.screenOffY + dockPill.y - dg.padPx,
+                                Math.max(1, dockPill.width + 2 * dg.padPx),
+                                Math.max(1, dockPill.height + 2 * dg.padPx)
                             )
                         }
 
                         MultiEffect {
                             id: bblurFx
                             source: bsrc
-                            width: dockPill.width + 2 * dg.padPx
-                            height: dockPill.height + 2 * dg.padPx
+                            width: Math.max(1, dockPill.width + 2 * dg.padPx)
+                            height: Math.max(1, dockPill.height + 2 * dg.padPx)
                             blurEnabled: true
                             blurMax: 64
                             blur: Math.min(1.0, ((dRoot.host ? dRoot.host.glassBlur : 5) + 8) / 48.0)
@@ -625,33 +716,33 @@ Item {
                     }
                 }
 
-                // Pointer tracking across dock for magnification & auto-hide
-                MouseArea {
-                    anchors.fill: parent
-                    anchors.margins: -8
-                    hoverEnabled: true
-                    acceptedButtons: Qt.NoButton
-                    onEntered: {
-                        untuckDelay.stop();
-                        barWin.pointerHovering = true;
-                        barWin.edgeHot = true;
+                // HoverHandler tracks pointer across entire dock pill even over child MouseAreas
+                HoverHandler {
+                    id: dockHover
+                    onHoveredChanged: {
+                        if (hovered) {
+                            untuckDelay.stop();
+                            barWin.pointerHovering = true;
+                            barWin.edgeHot = true;
+                        } else {
+                            barWin.pointerHovering = false;
+                            barWin.hoveredIdx = -1;
+                            untuckDelay.restart();
+                        }
                     }
-                    onExited: {
-                        barWin.pointerHovering = false;
-                        barWin.pointerPos = -1;
-                        barWin.hoveredIdx = -1;
-                        untuckDelay.restart();
-                    }
-                    onPositionChanged: mouse => {
-                        barWin.pointerPos = barWin.isVert ? mouse.y : mouse.x;
+                    onPointChanged: {
+                        if (hovered) {
+                            barWin.rawMx = barWin.isVert ? point.position.y : point.position.x;
+                            if (barWin.strength < 0.02) barWin.mx = barWin.rawMx;
+                        }
                     }
                 }
 
-                // Dock items layout
-                Flow {
-                    id: itemsFlow
+                // Dock items layout (Grid with 1 col when vertical, 999 cols when horizontal)
+                Grid {
+                    id: itemsGrid
                     anchors.centerIn: parent
-                    flow: barWin.isVert ? Flow.TopToBottom : Flow.LeftToRight
+                    columns: barWin.isVert ? 1 : 999
                     spacing: barWin.spacingPx
 
                     Repeater {
@@ -662,30 +753,55 @@ Item {
                             required property int index
 
                             readonly property real baseSz: barWin.iconSz
-                            readonly property real itemCenter: (barWin.isVert ? y : x) + baseSz / 2
-                            readonly property real dist: barWin.pointerPos >= 0 ? Math.abs(barWin.pointerPos - itemCenter) : 9999
-                            readonly property real magFactor: {
-                                if (!barCfg.magnification_enabled || !dRoot.allowAnimations || barWin.pointerPos < 0) return 1.0;
-                                if (dist >= barWin.magRad) return 1.0;
-                                var t = Math.cos((dist / barWin.magRad) * (Math.PI / 2));
-                                return 1.0 + (barWin.magScale - 1.0) * (t * t);
+                            readonly property real itemCenter: (barWin.isVert ? (y + height / 2) : (x + width / 2)) + 12
+                            readonly property real ptr: barWin.mx
+                            readonly property real dist: ptr >= 0 ? Math.abs(ptr - itemCenter) : 9999
+                            readonly property real curve: (barWin.strength > 0.001 && ptr >= 0 && dist < barWin.magRad)
+                                ? Math.pow(Math.cos((dist / barWin.magRad) * (Math.PI / 2)), 2)
+                                : 0
+                            readonly property real magFactor: 1.0 + (barWin.magScale - 1.0) * curve * barWin.strength
+
+                            // Expand slot along dock axis so magnified icons glide apart smoothly
+                            width: barWin.isVert ? baseSz : (baseSz * magFactor)
+                            height: barWin.isVert ? (baseSz * magFactor) : baseSz
+
+                            // macOS launch bounce + settle bounce (from DewDock)
+                            property real lift: 0
+                            readonly property bool wantBounce: barCfg.bounce_enabled && dRoot.allowAnimations
+                                && iconSlot.modelData.kind !== "applet"
+                                && dRoot.launching[iconSlot.modelData.key] !== undefined
+                            property bool bounceShown: false
+                            function bounceStep() {
+                                if (barWin.tucked) return;
+                                if (wantBounce) {
+                                    bounceShown = true;
+                                    if (!bounceAnim.running && !settleAnim.running) bounceAnim.start();
+                                } else if (bounceShown && !bounceAnim.running && !settleAnim.running) {
+                                    bounceShown = false;
+                                    settleAnim.start();
+                                }
                             }
+                            onWantBounceChanged: bounceStep()
 
-                            width: baseSz
-                            height: baseSz
-
-                            property real bounceOffset: 0
                             SequentialAnimation {
                                 id: bounceAnim
-                                running: false
-                                NumberAnimation { target: iconSlot; property: "bounceOffset"; to: -14; duration: Math.round(160 * barWin.animMult); easing.type: Easing.OutQuad }
-                                NumberAnimation { target: iconSlot; property: "bounceOffset"; to: 0; duration: Math.round(220 * barWin.animMult); easing.type: Easing.OutBounce }
+                                NumberAnimation { target: iconSlot; property: "lift"; to: iconSlot.baseSz * 0.42; duration: Math.round(280 * barWin.animMult); easing.type: Easing.OutCubic }
+                                NumberAnimation { target: iconSlot; property: "lift"; to: 0; duration: Math.round(280 * barWin.animMult); easing.type: Easing.InCubic }
+                                onFinished: iconSlot.bounceStep()
+                            }
+                            SequentialAnimation {
+                                id: settleAnim
+                                NumberAnimation { target: iconSlot; property: "lift"; to: iconSlot.baseSz * 0.16; duration: Math.round(170 * barWin.animMult); easing.type: Easing.OutQuad }
+                                NumberAnimation { target: iconSlot; property: "lift"; to: 0; duration: Math.round(170 * barWin.animMult); easing.type: Easing.InQuad }
+                                NumberAnimation { target: iconSlot; property: "lift"; to: iconSlot.baseSz * 0.06; duration: Math.round(120 * barWin.animMult); easing.type: Easing.OutQuad }
+                                NumberAnimation { target: iconSlot; property: "lift"; to: 0; duration: Math.round(120 * barWin.animMult); easing.type: Easing.InQuad }
+                                onFinished: iconSlot.bounceStep()
                             }
 
                             Item {
                                 id: scaledWrap
-                                width: iconSlot.baseSz * iconSlot.magFactor
-                                height: iconSlot.baseSz * iconSlot.magFactor
+                                width: Math.max(1, Math.round(iconSlot.baseSz * 0.99 * iconSlot.magFactor))
+                                height: width
                                 anchors.horizontalCenter: barWin.isVert ? undefined : parent.horizontalCenter
                                 anchors.verticalCenter: barWin.isVert ? parent.verticalCenter : undefined
                                 anchors.bottom: barWin.isBottom ? parent.bottom : undefined
@@ -693,33 +809,42 @@ Item {
                                 anchors.left: barWin.isLeft ? parent.left : undefined
                                 anchors.right: barWin.isRight ? parent.right : undefined
                                 transform: Translate {
-                                    x: barWin.isLeft ? -iconSlot.bounceOffset : (barWin.isRight ? iconSlot.bounceOffset : 0)
-                                    y: barWin.isTop ? -iconSlot.bounceOffset : (barWin.isBottom ? iconSlot.bounceOffset : 0)
+                                    x: barWin.isLeft ? iconSlot.lift : (barWin.isRight ? -iconSlot.lift : 0)
+                                    y: barWin.isTop ? iconSlot.lift : (barWin.isBottom ? -iconSlot.lift : 0)
                                 }
-
-                                Behavior on width { enabled: dRoot.allowAnimations; NumberAnimation { duration: Math.round(80 * barWin.animMult); easing.type: Easing.OutCubic } }
-                                Behavior on height { enabled: dRoot.allowAnimations; NumberAnimation { duration: Math.round(80 * barWin.animMult); easing.type: Easing.OutCubic } }
 
                                 // 1. Regular App / Window / Minimized icon
                                 Image {
                                     id: rawIcon
                                     anchors.fill: parent
-                                    visible: iconSlot.modelData.kind !== "applet" && (barCfg.glass_icon_mode === "off" || !dRoot.allowGpuGlass)
+                                    visible: iconSlot.modelData.kind !== "applet"
+                                    opacity: (barCfg.glass_icon_mode === "inverse" && dRoot.allowGpuGlass) ? 0.0 : 1.0
                                     source: (dRoot.host && iconSlot.modelData.icon) ? dRoot.host.iconSrc(iconSlot.modelData.icon) : ""
-                                    sourceSize: dRoot.allowHighRes ? Qt.size(128, 128) : Qt.size(48, 48)
+                                    sourceSize: dRoot.allowHighRes
+                                        ? Qt.size(Math.ceil(iconSlot.baseSz * barWin.magScale * 1.25), Math.ceil(iconSlot.baseSz * barWin.magScale * 1.25))
+                                        : Qt.size(48, 48)
                                     fillMode: Image.PreserveAspectFit
                                     smooth: true
                                     mipmap: dRoot.allowHighRes
+                                    asynchronous: true
                                 }
 
-                                // 2. Drizzle Glass Icon (Normal / Inverse) via glassicon.frag.qsb
+                                ShaderEffectSource {
+                                    id: iconTex
+                                    sourceItem: rawIcon
+                                    hideSource: false
+                                    live: true
+                                    visible: false
+                                }
+
+                                // 2. Drizzle Inverse Glass Icon via glassicon.frag.qsb
                                 ShaderEffect {
                                     anchors.fill: parent
-                                    visible: iconSlot.modelData.kind !== "applet" && barCfg.glass_icon_mode !== "off" && dRoot.allowGpuGlass
+                                    visible: iconSlot.modelData.kind !== "applet" && barCfg.glass_icon_mode === "inverse" && dRoot.allowGpuGlass
                                     fragmentShader: dRoot.glassIconUrl
-                                    property variant source: rawIcon
+                                    property variant source: iconTex
                                     property vector2d itemSize: Qt.vector2d(width, height)
-                                    property real glassMode: barCfg.glass_icon_mode === "inverse" ? 2.0 : (barCfg.glass_icon_mode === "normal" ? 1.0 : 0.0)
+                                    property real glassMode: 2.0
                                     property real darkMode: dockPill.isDark ? 1.0 : 0.0
                                 }
 
@@ -728,19 +853,18 @@ Item {
                                     anchors.fill: parent
                                     visible: iconSlot.modelData.kind === "applet"
                                     radius: width * 0.24
-                                    color: dockPill.isDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.08)
+                                    color: dockPill.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.08)
                                     border.width: 1
-                                    border.color: dockPill.isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0, 0, 0, 0.12)
+                                    border.color: dockPill.isDark ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(0, 0, 0, 0.14)
 
-                                    // App Launcher grid glyph
                                     Grid {
                                         visible: iconSlot.modelData.appletKind === "app-launcher"
                                         anchors.centerIn: parent
-                                        columns: 3; spacing: Math.max(2, parent.width * 0.08)
+                                        columns: 3; spacing: Math.max(2, scaledWrap.width * 0.08)
                                         Repeater {
                                             model: 9
                                             Rectangle {
-                                                width: Math.max(3, scaledWrap.width * 0.11)
+                                                width: Math.max(3, scaledWrap.width * 0.12)
                                                 height: width
                                                 radius: width * 0.35
                                                 color: dockPill.isDark ? "#F2F2F7" : "#1C1C1E"
@@ -748,7 +872,6 @@ Item {
                                         }
                                     }
 
-                                    // System Monitor live readout
                                     Column {
                                         visible: iconSlot.modelData.appletKind === "system-monitor"
                                         anchors.centerIn: parent
@@ -769,7 +892,6 @@ Item {
                                         }
                                     }
 
-                                    // Clock live readout
                                     Column {
                                         visible: iconSlot.modelData.appletKind === "clock"
                                         anchors.centerIn: parent
@@ -790,7 +912,7 @@ Item {
                                     }
                                 }
 
-                                // Window count badge (Badge grouping mode)
+                                // Window count badge
                                 Rectangle {
                                     visible: barCfg.window_grouping === "badge" && iconSlot.modelData.count > 1
                                     width: Math.max(15, scaledWrap.width * 0.32)
@@ -877,7 +999,9 @@ Item {
                                         if (mouse.button === Qt.RightButton) {
                                             barWin.menuItem = iconSlot.modelData;
                                         } else {
-                                            if (barCfg.bounce_enabled && dRoot.allowAnimations) bounceAnim.restart();
+                                            if (barCfg.bounce_enabled && dRoot.allowAnimations && iconSlot.modelData.kind !== "applet" && iconSlot.modelData.count === 0) {
+                                                dRoot.markLaunching(iconSlot.modelData.key);
+                                            }
                                             dRoot.launchOrFocus(iconSlot.modelData);
                                         }
                                     }
