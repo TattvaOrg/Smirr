@@ -2373,48 +2373,6 @@ Scope {
                     }
                 }
 
-                // ── Applets ──
-                SLabel { t: pal; header: true; text: I18n.tr("Dock Applets") }
-                SCard {
-                    t: pal
-                    SRow {
-                        t: pal; title: I18n.tr("App Launcher")
-                        SSwitch {
-                            t: pal
-                            checked: (dPane.curBar.applets || []).indexOf("app-launcher") >= 0
-                            onToggled: v => {
-                                var list = (dPane.curBar.applets || []).filter(function(a) { return a !== "app-launcher"; });
-                                if (v) list.push("app-launcher");
-                                root.updateDrizzleBar(dPane.curBar.id, { applets: list });
-                            }
-                        }
-                    }
-                    SRow {
-                        t: pal; title: I18n.tr("System Monitor")
-                        SSwitch {
-                            t: pal
-                            checked: (dPane.curBar.applets || []).indexOf("system-monitor") >= 0
-                            onToggled: v => {
-                                var list = (dPane.curBar.applets || []).filter(function(a) { return a !== "system-monitor"; });
-                                if (v) list.push("system-monitor");
-                                root.updateDrizzleBar(dPane.curBar.id, { applets: list });
-                            }
-                        }
-                    }
-                    SRow {
-                        t: pal; title: I18n.tr("Clock")
-                        SSwitch {
-                            t: pal
-                            checked: (dPane.curBar.applets || []).indexOf("clock") >= 0
-                            onToggled: v => {
-                                var list = (dPane.curBar.applets || []).filter(function(a) { return a !== "clock"; });
-                                if (v) list.push("clock");
-                                root.updateDrizzleBar(dPane.curBar.id, { applets: list });
-                            }
-                        }
-                    }
-                }
-
                 // ── Low-RAM Mode ──
                 SLabel { t: pal; header: true; text: I18n.tr("Low-RAM Mode") }
                 SCard {
@@ -2438,11 +2396,6 @@ Scope {
                         t: pal; title: I18n.tr("Keep tooltips")
                         opacity: dPane.isLowRam ? 1 : 0.45
                         SSwitch { t: pal; enabled: dPane.isLowRam; checked: !!dPane.lro.tooltips; onToggled: v => root.updateDrizzleRoot({ low_ram_options: { tooltips: v } }) }
-                    }
-                    SRow {
-                        t: pal; title: I18n.tr("Keep applets")
-                        opacity: dPane.isLowRam ? 1 : 0.45
-                        SSwitch { t: pal; enabled: dPane.isLowRam; checked: !!dPane.lro.applets; onToggled: v => root.updateDrizzleRoot({ low_ram_options: { applets: v } }) }
                     }
                     SRow {
                         t: pal; title: I18n.tr("Keep high-res icons")

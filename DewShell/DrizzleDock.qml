@@ -74,7 +74,6 @@ Item {
     readonly property var lowRamOpts: (config && config.low_ram_options) ? config.low_ram_options : DC.defaultLowRamOptions()
     readonly property bool allowAnimations: !lowRam || !!lowRamOpts.animations
     readonly property bool allowTooltips: !lowRam || !!lowRamOpts.tooltips
-    readonly property bool allowApplets: !lowRam || !!lowRamOpts.applets
     readonly property bool allowHighRes: !lowRam || !!lowRamOpts.high_res_icons
     readonly property bool allowGpuGlass: !lowRam || !!lowRamOpts.gpu_glass
 
@@ -113,90 +112,6 @@ Item {
             }
             dRoot.launching = L;
             if (!any) launchPruneTimer.stop();
-        }
-    }
-
-    // Shared system stats for SystemMonitor applet
-    readonly property bool needsSysMon: {
-        if (!allowApplets) return false;
-        for (var i = 0; i < effectiveBars.length; i++) {
-            var apps = effectiveBars[i].applets || [];
-            if (apps.indexOf("system-monitor") >= 0) return true;
-        }
-        return false;
-    }
-    property int cpuPercent: 0
-    property int ramPercent: 0
-    property real _prevIdle: 0
-    property real _prevTotal: 0
-
-    Timer {
-        interval: 2500
-        running: dRoot.needsSysMon
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: sysMonProc.running = true
-    }
-
-    Process {
-        id: sysMonProc
-        command: ["sh", "-c", "head -n 1 /proc/stat; awk '/MemTotal|MemAvailable/ {print $1, $2}' /proc/meminfo"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var lines = text.trim().split("\n");
-                if (lines.length >= 1) {
-                    var parts = lines[0].trim().split(/\s+/);
-                    if (parts[0] === "cpu" && parts.length >= 5) {
-                        var user = Number(parts[1]) || 0;
-                        var nice = Number(parts[2]) || 0;
-                        var sys = Number(parts[3]) || 0;
-                        var idle = Number(parts[4]) || 0;
-                        var iowait = Number(parts[5]) || 0;
-                        var irq = Number(parts[6]) || 0;
-                        var softirq = Number(parts[7]) || 0;
-                        var tot = user + nice + sys + idle + iowait + irq + softirq;
-                        var dTot = tot - dRoot._prevTotal;
-                        var dIdle = (idle + iowait) - dRoot._prevIdle;
-                        if (dRoot._prevTotal > 0 && dTot > 0) {
-                            dRoot.cpuPercent = Math.max(0, Math.min(100, Math.round((1 - dIdle / dTot) * 100)));
-                        }
-                        dRoot._prevTotal = tot;
-                        dRoot._prevIdle = idle + iowait;
-                    }
-                }
-                var memTot = 0, memAvail = 0;
-                for (var i = 1; i < lines.length; i++) {
-                    var mp = lines[i].trim().split(/\s+/);
-                    if (mp[0] === "MemTotal:") memTot = Number(mp[1]) || 0;
-                    if (mp[0] === "MemAvailable:") memAvail = Number(mp[1]) || 0;
-                }
-                if (memTot > 0) {
-                    dRoot.ramPercent = Math.max(0, Math.min(100, Math.round((1 - memAvail / memTot) * 100)));
-                }
-            }
-        }
-    }
-
-    // Shared clock string for Clock applet
-    readonly property bool needsClock: {
-        if (!allowApplets) return false;
-        for (var i = 0; i < effectiveBars.length; i++) {
-            var apps = effectiveBars[i].applets || [];
-            if (apps.indexOf("clock") >= 0) return true;
-        }
-        return false;
-    }
-    property string clockTime: Qt.formatTime(new Date(), "hh:mm")
-    property string clockDate: Qt.formatDate(new Date(), "ddd d")
-    Timer {
-        interval: 15000
-        running: dRoot.needsClock
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            var now = new Date();
-            dRoot.clockTime = Qt.formatTime(now, "hh:mm");
-            dRoot.clockDate = Qt.formatDate(now, "ddd d");
         }
     }
 
@@ -353,40 +268,11 @@ Item {
             }
         }
 
-        // 4. Drizzle Applets
-        if (dRoot.allowApplets && Array.isArray(barCfg.applets)) {
-            for (var a = 0; a < barCfg.applets.length; a++) {
-                var ak = barCfg.applets[a];
-                items.push({
-                    kind: "applet",
-                    appletKind: ak,
-                    key: "applet-" + ak,
-                    name: ak === "app-launcher" ? "App Launcher"
-                        : (ak === "system-monitor" ? "System Monitor" : "Clock"),
-                    pinned: false,
-                    wins: [],
-                    count: 0,
-                    active: false
-                });
-            }
-        }
-
         return items;
     }
 
     function launchOrFocus(item) {
         if (!item || !host) return;
-        if (item.kind === "applet") {
-            if (item.appletKind === "app-launcher") {
-                if (dRoot.bar && dRoot.bar.toggleLauncher) dRoot.bar.toggleLauncher();
-                else Quickshell.execDetached(["qs", "-c", "DewShell", "ipc", "call", "launcher", "toggle"]);
-            } else if (item.appletKind === "system-monitor") {
-                Quickshell.execDetached(["sh", "-c", "btop || htop || gnome-system-monitor"]);
-            } else if (item.appletKind === "clock") {
-                host.openPrefs("general");
-            }
-            return;
-        }
         if (item.kind === "minimized") {
             if (host.restoreMinimized) host.restoreMinimized(item.minIndex);
             else if (item.toplevel && item.toplevel.activate) item.toplevel.activate();
@@ -762,13 +648,12 @@ Item {
                             readonly property real magFactor: 1.0 + (barWin.magScale - 1.0) * curve * barWin.strength
 
                             // Expand slot along dock axis so magnified icons glide apart smoothly
-                            width: barWin.isVert ? baseSz : (baseSz * magFactor)
-                            height: barWin.isVert ? (baseSz * magFactor) : baseSz
+                            width: barWin.isVert ? baseSz : Math.round(baseSz * magFactor)
+                            height: barWin.isVert ? Math.round(baseSz * magFactor) : baseSz
 
                             // macOS launch bounce + settle bounce (from DewDock)
                             property real lift: 0
                             readonly property bool wantBounce: barCfg.bounce_enabled && dRoot.allowAnimations
-                                && iconSlot.modelData.kind !== "applet"
                                 && dRoot.launching[iconSlot.modelData.key] !== undefined
                             property bool bounceShown: false
                             function bounceStep() {
@@ -800,39 +685,32 @@ Item {
 
                             Item {
                                 id: scaledWrap
-                                width: Math.max(1, Math.round(iconSlot.baseSz * 0.99 * iconSlot.magFactor))
+                                width: Math.max(1, Math.round(iconSlot.baseSz * iconSlot.magFactor))
                                 height: width
-                                anchors.horizontalCenter: barWin.isVert ? undefined : parent.horizontalCenter
-                                anchors.verticalCenter: barWin.isVert ? parent.verticalCenter : undefined
-                                anchors.bottom: barWin.isBottom ? parent.bottom : undefined
-                                anchors.top: barWin.isTop ? parent.top : undefined
-                                anchors.left: barWin.isLeft ? parent.left : undefined
-                                anchors.right: barWin.isRight ? parent.right : undefined
+                                // Explicit x/y (never dynamic anchors) so position switches never stretch or glitch
+                                x: barWin.isLeft ? 0 : (barWin.isRight ? (parent.width - width) : Math.round((parent.width - width) / 2))
+                                y: barWin.isTop ? 0 : (barWin.isBottom ? (parent.height - height) : Math.round((parent.height - height) / 2))
                                 transform: Translate {
                                     x: barWin.isLeft ? iconSlot.lift : (barWin.isRight ? -iconSlot.lift : 0)
                                     y: barWin.isTop ? iconSlot.lift : (barWin.isBottom ? -iconSlot.lift : 0)
                                 }
 
-                                // 1. Regular App / Window / Minimized icon
+                                // 1. Regular App / Window / Minimized icon (fixed high-res sourceSize prevents white boxes/blur)
                                 Image {
                                     id: rawIcon
                                     anchors.fill: parent
-                                    visible: iconSlot.modelData.kind !== "applet"
-                                    opacity: (barCfg.glass_icon_mode === "inverse" && dRoot.allowGpuGlass) ? 0.0 : 1.0
                                     source: (dRoot.host && iconSlot.modelData.icon) ? dRoot.host.iconSrc(iconSlot.modelData.icon) : ""
-                                    sourceSize: dRoot.allowHighRes
-                                        ? Qt.size(Math.ceil(iconSlot.baseSz * barWin.magScale * 1.25), Math.ceil(iconSlot.baseSz * barWin.magScale * 1.25))
-                                        : Qt.size(48, 48)
+                                    sourceSize: dRoot.allowHighRes ? Qt.size(256, 256) : Qt.size(64, 64)
                                     fillMode: Image.PreserveAspectFit
                                     smooth: true
                                     mipmap: dRoot.allowHighRes
-                                    asynchronous: true
+                                    asynchronous: false
                                 }
 
                                 ShaderEffectSource {
                                     id: iconTex
                                     sourceItem: rawIcon
-                                    hideSource: false
+                                    hideSource: barCfg.glass_icon_mode === "inverse" && dRoot.allowGpuGlass
                                     live: true
                                     visible: false
                                 }
@@ -840,7 +718,7 @@ Item {
                                 // 2. Drizzle Inverse Glass Icon via glassicon.frag.qsb
                                 ShaderEffect {
                                     anchors.fill: parent
-                                    visible: iconSlot.modelData.kind !== "applet" && barCfg.glass_icon_mode === "inverse" && dRoot.allowGpuGlass
+                                    visible: barCfg.glass_icon_mode === "inverse" && dRoot.allowGpuGlass && rawIcon.status === Image.Ready
                                     fragmentShader: dRoot.glassIconUrl
                                     property variant source: iconTex
                                     property vector2d itemSize: Qt.vector2d(width, height)
@@ -848,80 +726,14 @@ Item {
                                     property real darkMode: dockPill.isDark ? 1.0 : 0.0
                                 }
 
-                                // 3. Drizzle Applets
-                                Rectangle {
-                                    anchors.fill: parent
-                                    visible: iconSlot.modelData.kind === "applet"
-                                    radius: width * 0.24
-                                    color: dockPill.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.08)
-                                    border.width: 1
-                                    border.color: dockPill.isDark ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(0, 0, 0, 0.14)
-
-                                    Grid {
-                                        visible: iconSlot.modelData.appletKind === "app-launcher"
-                                        anchors.centerIn: parent
-                                        columns: 3; spacing: Math.max(2, scaledWrap.width * 0.08)
-                                        Repeater {
-                                            model: 9
-                                            Rectangle {
-                                                width: Math.max(3, scaledWrap.width * 0.12)
-                                                height: width
-                                                radius: width * 0.35
-                                                color: dockPill.isDark ? "#F2F2F7" : "#1C1C1E"
-                                            }
-                                        }
-                                    }
-
-                                    Column {
-                                        visible: iconSlot.modelData.appletKind === "system-monitor"
-                                        anchors.centerIn: parent
-                                        spacing: 1
-                                        Text {
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            text: "CPU " + dRoot.cpuPercent + "%"
-                                            font.pixelSize: Math.max(8, Math.round(scaledWrap.width * 0.18))
-                                            font.bold: true
-                                            color: dockPill.isDark ? "#64D2FF" : "#007AFF"
-                                        }
-                                        Text {
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            text: "RAM " + dRoot.ramPercent + "%"
-                                            font.pixelSize: Math.max(8, Math.round(scaledWrap.width * 0.18))
-                                            font.bold: true
-                                            color: dockPill.isDark ? "#30D158" : "#248A3D"
-                                        }
-                                    }
-
-                                    Column {
-                                        visible: iconSlot.modelData.appletKind === "clock"
-                                        anchors.centerIn: parent
-                                        spacing: 0
-                                        Text {
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            text: dRoot.clockTime
-                                            font.pixelSize: Math.max(9, Math.round(scaledWrap.width * 0.24))
-                                            font.bold: true
-                                            color: dockPill.isDark ? "#FFFFFF" : "#1C1C1E"
-                                        }
-                                        Text {
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            text: dRoot.clockDate
-                                            font.pixelSize: Math.max(7, Math.round(scaledWrap.width * 0.16))
-                                            color: dockPill.isDark ? "#AEAEB2" : "#636366"
-                                        }
-                                    }
-                                }
-
                                 // Window count badge
                                 Rectangle {
                                     visible: barCfg.window_grouping === "badge" && iconSlot.modelData.count > 1
-                                    width: Math.max(15, scaledWrap.width * 0.32)
+                                    width: Math.max(15, Math.round(scaledWrap.width * 0.32))
                                     height: width
                                     radius: width / 2
-                                    anchors.top: parent.top
-                                    anchors.right: parent.right
-                                    anchors.topMargin: -2
-                                    anchors.rightMargin: -2
+                                    x: scaledWrap.width - width + 2
+                                    y: -2
                                     color: barCfg.badge_color || "#ef4444"
                                     border.width: 1.5
                                     border.color: "#FFFFFF"
@@ -934,26 +746,18 @@ Item {
                                     }
                                 }
 
-                                // Running indicator dot
+                                // Running indicator dot (explicit x/y & orientation so switching edges never draws a line)
                                 Rectangle {
                                     visible: iconSlot.modelData.count > 0
-                                    width: iconSlot.modelData.active ? 8 : 4
-                                    height: 4
+                                    width: barWin.isVert ? 4 : (iconSlot.modelData.active ? 8 : 4)
+                                    height: barWin.isVert ? (iconSlot.modelData.active ? 8 : 4) : 4
                                     radius: 2
-                                    anchors.horizontalCenter: barWin.isVert ? undefined : parent.horizontalCenter
-                                    anchors.verticalCenter: barWin.isVert ? parent.verticalCenter : undefined
-                                    anchors.bottom: barWin.isBottom ? parent.bottom : undefined
-                                    anchors.top: barWin.isTop ? parent.top : undefined
-                                    anchors.left: barWin.isLeft ? parent.left : undefined
-                                    anchors.right: barWin.isRight ? parent.right : undefined
-                                    anchors.bottomMargin: -6
-                                    anchors.topMargin: -6
-                                    anchors.leftMargin: -6
-                                    anchors.rightMargin: -6
+                                    x: barWin.isLeft ? -7 : (barWin.isRight ? (scaledWrap.width + 3) : Math.round((scaledWrap.width - width) / 2))
+                                    y: barWin.isTop ? -7 : (barWin.isBottom ? (scaledWrap.height + 3) : Math.round((scaledWrap.height - height) / 2))
                                     color: iconSlot.modelData.active ? (dRoot.host ? dRoot.host.accent : "#0A84FF") : (dockPill.isDark ? "#EBEBF5" : "#3A3A3C")
                                 }
 
-                                // Hover tooltip
+                                // Hover tooltip (explicit x/y)
                                 Rectangle {
                                     visible: dRoot.allowTooltips && barWin.hoveredIdx === iconSlot.index && barWin.menuItem === null
                                     width: tipLbl.implicitWidth + 16
@@ -962,13 +766,8 @@ Item {
                                     color: dockPill.isDark ? Qt.rgba(0.12, 0.12, 0.14, 0.90) : Qt.rgba(0.98, 0.98, 1.0, 0.92)
                                     border.width: 1
                                     border.color: dockPill.isDark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(0, 0, 0, 0.12)
-                                    anchors.horizontalCenter: barWin.isVert ? undefined : parent.horizontalCenter
-                                    anchors.verticalCenter: barWin.isVert ? parent.verticalCenter : undefined
-                                    anchors.bottom: barWin.isBottom ? parent.top : undefined
-                                    anchors.top: barWin.isTop ? parent.bottom : undefined
-                                    anchors.left: barWin.isLeft ? parent.right : undefined
-                                    anchors.right: barWin.isRight ? parent.left : undefined
-                                    anchors.margins: 10
+                                    x: barWin.isLeft ? (scaledWrap.width + 10) : (barWin.isRight ? (-width - 10) : Math.round((scaledWrap.width - width) / 2))
+                                    y: barWin.isTop ? (scaledWrap.height + 10) : (barWin.isBottom ? (-height - 10) : Math.round((scaledWrap.height - height) / 2))
                                     Text {
                                         id: tipLbl
                                         anchors.centerIn: parent
