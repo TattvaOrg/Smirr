@@ -734,6 +734,9 @@ Item {
         }
     }
     readonly property bool ckShortDate: ckCfg.d === "short"
+    readonly property real avatarPx: (typeof ls.st.avatarSize === "number" && ls.st.avatarSize >= 40) ? ls.st.avatarSize : 70
+    readonly property real pwWidthPx: (typeof ls.st.passwordWidth === "number" && ls.st.passwordWidth >= 120) ? ls.st.passwordWidth : 210
+    readonly property real pwRadiusPx: (typeof ls.st.passwordRadius === "number" && ls.st.passwordRadius >= 0) ? ls.st.passwordRadius : 18
     // size per font (all shrink together when the cover / lyrics need the room)
     readonly property real ckBase: (ckFont === "serif" ? 168 : (ckFont === "rounded" ? 176 : 172))
                                    * (ckWeight < 330 ? 1.12 : 1.0)
@@ -1395,7 +1398,7 @@ Item {
         // avatar
         Item {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 70 * ls.u; height: width
+            width: ls.avatarPx * ls.u; height: width
             scale: ls.st.engaged ? 1.0 : 0.94
             Behavior on scale { NumberAnimation { duration: 650; easing.type: Easing.OutQuint } }
             Rectangle {
@@ -1405,7 +1408,7 @@ Item {
                     anchors.centerIn: parent
                     visible: avatarImg.status !== Image.Ready
                     text: (ls.st.userName || "?").charAt(0).toUpperCase()
-                    color: "white"; font.family: ls.fam; font.pixelSize: 30 * ls.u; font.weight: Font.DemiBold
+                    color: "white"; font.family: ls.fam; font.pixelSize: Math.round(ls.avatarPx * 0.43) * ls.u; font.weight: Font.DemiBold
                 }
             }
             Item {
@@ -1443,8 +1446,9 @@ Item {
         Item {
             id: pwBox
             anchors.horizontalCenter: parent.horizontalCenter
-            width: (ls.st.pass.length > 0 || ls.st.engaged ? 236 : 210) * ls.u
+            width: (ls.st.pass.length > 0 || ls.st.engaged ? ls.pwWidthPx + 26 : ls.pwWidthPx) * ls.u
             height: 36 * ls.u
+            readonly property real pwRadius: Math.min(height / 2, Math.max(0, ls.pwRadiusPx * ls.u))
             Behavior on width { NumberAnimation { duration: 450; easing.type: Easing.OutQuint } }
             // pressed: Liquid Glass "squish" (a bit wider, a bit flatter); it stays squished while you hold
             readonly property bool pressed: pwMa.pressed || ls.enterHeld
@@ -1474,7 +1478,7 @@ Item {
                 id: pwGlow
                 anchors.fill: parent
                 opacity: 0
-                RectangularShadow { anchors.fill: parent; radius: height / 2; blur: 26 * ls.u; spread: 2 * ls.u; color: Qt.rgba(1, 1, 1, 0.55) }
+                RectangularShadow { anchors.fill: parent; radius: pwBox.pwRadius; blur: 26 * ls.u; spread: 2 * ls.u; color: Qt.rgba(1, 1, 1, 0.55) }
             }
             SequentialAnimation {
                 id: pwPulse
@@ -1485,10 +1489,10 @@ Item {
             Glass {
                 anchors.fill: parent
                 src: glassTex; frame: ls
-                cornerR: height / 2; thickness: 18; tint: 0.50; shadowAmt: 0.4
+                cornerR: pwBox.pwRadius; thickness: 18; tint: 0.50; shadowAmt: 0.4
             }
             Rectangle {
-                anchors.fill: parent; radius: height / 2; color: "transparent"
+                anchors.fill: parent; radius: pwBox.pwRadius; color: "transparent"
                 border.width: 1.5; border.color: "white"
                 opacity: pwGlow.opacity * 0.9
             }
@@ -1501,7 +1505,7 @@ Item {
                 onPressed: { ls.forceActiveFocus(); ls.st.poke(); }
             }
             ContourGlow {
-                cornerR: pwBox.height / 2
+                cornerR: pwBox.pwRadius
                 hovered: pwMa.containsMouse || pwBox.pressed
                 boost: pwBox.pressed ? 1.6 : 1.0
                 at: pwMa.containsMouse ? Qt.point(pwMa.mouseX, pwMa.mouseY) : Qt.point(pwBox.width / 2, 0)

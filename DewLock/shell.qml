@@ -79,6 +79,9 @@ ShellRoot {
         property bool use24h: true          // DewShell → Menu Bar → "24-hour clock"
         // Settings → Lock Screen → Clock (DEWLOCK_CLOCK='{"f":"serif",...}' overrides it, for previews)
         property var clockCfg: { try { return JSON.parse(Quickshell.env("DEWLOCK_CLOCK") || "{}"); } catch (e) { return {}; } }
+        property int avatarSize: 70
+        property int passwordWidth: 210
+        property int passwordRadius: 18
         property bool artBg: true           // blurred album art behind everything while the cover is enlarged (DewShell setting)
         property bool sounds: false         // DewShell's "Play user interface sound effects" (and not in Game Mode)
         function sound(name) {
@@ -206,7 +209,8 @@ ShellRoot {
             + "jq -r '.lockArtBackground' \"$HOME/.config/dewbar/settings.json\" 2>/dev/null || echo true; "
             + "jq -r '.use24h' \"$HOME/.config/dewbar/settings.json\" 2>/dev/null || echo true; "
             + "jq -r '.language // \"auto\"' \"$HOME/.config/dewbar/settings.json\" 2>/dev/null || echo auto; "
-            + "jq -c '{f: .lockClockFont, w: .lockClockWeight, m: .lockClockMaterial, d: .lockClockDate, i: .lockClockIntensity, c: .lockClockTint}' \"$HOME/.config/dewbar/settings.json\" 2>/dev/null || echo '{}'"]
+            + "jq -c '{f: .lockClockFont, w: .lockClockWeight, m: .lockClockMaterial, d: .lockClockDate, i: .lockClockIntensity, c: .lockClockTint}' \"$HOME/.config/dewbar/settings.json\" 2>/dev/null || echo '{}'; "
+            + "jq -c '{a: (.lockAvatarSize // 70), w: (.lockPasswordWidth // 210), r: (.lockPasswordRadius // 18)}' \"$HOME/.config/dewbar/settings.json\" 2>/dev/null || echo '{}'"]
         stdout: StdioCollector {
             onStreamFinished: {
                 var l = text.split("\n");
@@ -222,6 +226,13 @@ ShellRoot {
                 var lang = (l[8] || "auto").trim();
                 Qt.uiLanguage = (lang === "auto" || lang === "null") ? "" : lang;
                 if (!Quickshell.env("DEWLOCK_CLOCK")) { try { lockState.clockCfg = JSON.parse((l[9] || "{}").trim() || "{}"); } catch (e) { } }
+                var uiRaw = Quickshell.env("DEWLOCK_UI") || (l[10] || "{}");
+                try {
+                    var ui = JSON.parse(uiRaw.trim() || "{}");
+                    if (typeof ui.a === "number" && ui.a >= 40) lockState.avatarSize = Math.round(ui.a);
+                    if (typeof ui.w === "number" && ui.w >= 120) lockState.passwordWidth = Math.round(ui.w);
+                    if (typeof ui.r === "number" && ui.r >= 0) lockState.passwordRadius = Math.round(ui.r);
+                } catch (e) { }
                 if (!root.preview) lockState.sound("lock");
             }
         }

@@ -342,8 +342,14 @@ Scope {
     }
     // custom lock screen wallpaper (empty = use desktop wallpaper)
     property string lockWallpaper: ""
+    property int lockAvatarSize: 70
+    property int lockPasswordWidth: 210
+    property int lockPasswordRadius: 18
     // login screen clock & 24h (Settings → Lock Screen → Login Screen); synced to /var/lib/dew-greeter/sddm/Settings.qml
     property bool loginUse24h: true
+    property int loginAvatarSize: 70
+    property int loginPasswordWidth: 210
+    property int loginPasswordRadius: 18
     property string loginClockStyle: "glass"
     property string loginClockFont: "rounded"
     property int loginClockWeight: 680
@@ -425,7 +431,7 @@ Scope {
         "showSeconds", "showBatteryPercent", "showTray", "showSearch",
         "spotlightEnabled", "reduceMotion", "ccEnabled", "notificationsEnabled", "clockAppEnabled", "ccStyle", "barLogoMode", "barCustomLogoPath", "barWidgets", "weekStartsMonday", "terminal", "launcher",
         "filesCmd", "clipboardCmd", "appUsage", "clipHistory", "clipAutoPaste", "emojiRecent", "screenshotDir", "screenshotDesktop", "screenshotSave", "screenshotClipboard", "screenshotNotify", "nightTemp", "ccControls", "ccPos", "ccSizes", "ccMigRec", "wallpaperDir", "wallpaperFavs", "wallpaperCmd", "wallpaperVideo", "wpRestorePath", "uiSounds", "gamingMode", "gamingAuto", "ccMigGame", "lockArtBackground",
-        "lockClockStyle", "switcherStyle", "lockClockFont", "lockClockWeight", "lockClockMaterial", "lockClockIntensity", "lockClockTint", "lockClockDate", "lockWallpaper", "loginUse24h", "loginClockStyle", "loginClockFont", "loginClockWeight", "loginClockMaterial", "loginClockIntensity", "loginClockTint", "loginClockDate", "autoContrast", "wallpaperAppearance", "wpPairLight", "wpPairDark",
+        "lockClockStyle", "switcherStyle", "lockClockFont", "lockClockWeight", "lockClockMaterial", "lockClockIntensity", "lockClockTint", "lockClockDate", "lockWallpaper", "lockAvatarSize", "lockPasswordWidth", "lockPasswordRadius", "loginUse24h", "loginAvatarSize", "loginPasswordWidth", "loginPasswordRadius", "loginClockStyle", "loginClockFont", "loginClockWeight", "loginClockMaterial", "loginClockIntensity", "loginClockTint", "loginClockDate", "autoContrast", "wallpaperAppearance", "wpPairLight", "wpPairDark",
         "notifDnd", "dnd", "nightOn", "keepAwake",
         "kbRepeatRate", "kbRepeatDelay", "mouseSens", "mouseNatural", "tpNatural", "tpTap", "tpDwt", "tpScroll"]
     // Optional bar widgets; tray and Spotlight use their existing showTray/showSearch settings.
@@ -4164,7 +4170,7 @@ Scope {
 
     // ═════════════ SETTINGS PERSISTENCE ═════════════
     readonly property string settingsSig: settingKeys.map(function (k) { return String(root[k]); }).join("|")
-    readonly property string greeterSig: [loginUse24h, use24h, language, accent, wallpaperPath, loginClockStyle, loginClockFont, loginClockWeight, loginClockMaterial, loginClockIntensity, loginClockTint, loginClockDate].map(String).join("|")
+    readonly property string greeterSig: [loginUse24h, use24h, language, accent, wallpaperPath, loginAvatarSize, loginPasswordWidth, loginPasswordRadius, loginClockStyle, loginClockFont, loginClockWeight, loginClockMaterial, loginClockIntensity, loginClockTint, loginClockDate].map(String).join("|")
     property bool settingsReady: false
     onSettingsSigChanged: if (settingsReady) saveTimer.restart()
     onGreeterSigChanged: if (settingsReady) greeterSyncTimer.restart()
