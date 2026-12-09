@@ -431,6 +431,10 @@ Item {
             readonly property bool smartShouldHide: {
                 var _ = dRoot.toplevelRev + (dRoot.host ? dRoot.host.rev : 0);
                 if (barCfg.visibility !== "smart-hide") return false;
+                var sName = barWin.screen ? barWin.screen.name : "";
+                if (dRoot.host && dRoot.host.busyMonitors && sName !== "") {
+                    return !!dRoot.host.busyMonitors[sName];
+                }
                 var tls = ToplevelManager.toplevels ? ToplevelManager.toplevels.values : [];
                 return tls.length > 0;
             }
@@ -514,10 +518,11 @@ Item {
                 }
 
                 // DewShell's native GLSL Liquid Glass (dockglass.frag / liquidglass.frag)
+                // Keep active even when tucked so the shader & wallpaper texture stay warm (no black flash on reveal)
                 Loader {
                     id: glassBgLoader
                     anchors.fill: parent
-                    active: dockPill.useGlass && !barWin.tucked
+                    active: dockPill.useGlass
                     sourceComponent: Item {
                         id: dg
                         readonly property real padPx: (dRoot.host && dRoot.host.dockGlassNew) ? 30 : 10
@@ -542,7 +547,7 @@ Item {
                                     anchors.fill: parent
                                     source: dg.wallUrl
                                     fillMode: Image.PreserveAspectCrop
-                                    asynchronous: true
+                                    asynchronous: false
                                 }
                                 Repeater {
                                     model: (dRoot.host && dRoot.host.windowCapture && dRoot.host.glassClients) ? dRoot.host.glassClients : []
@@ -553,7 +558,7 @@ Item {
                                         width: modelData.w || 0
                                         height: modelData.h || 0
                                         captureSource: (dRoot.hub && dRoot.hub.tlFor) ? dRoot.hub.tlFor(modelData.id) : null
-                                        live: true
+                                        live: !barWin.tucked
                                         visible: captureSource !== null && width > 0 && height > 0
                                     }
                                 }
