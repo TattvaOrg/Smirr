@@ -41,8 +41,9 @@ Scope {
     readonly property bool zeroBlur: !!dock && dock.transparentMode && dock.transparentWidgets
     property real widgetGlassEffect: 1.0
     property real widgetReflection: 0.45
+    property real widgetBlur: 16
     readonly property real glassOpacity: zeroBlur ? 0 : (dock ? dock.glassOpacity : 0.42)
-    readonly property real glassBlur: zeroBlur ? 0 : ((dock ? dock.glassBlur : 5) + 11)     // the Appearance blur slider, plus 11 more for widgets
+    readonly property real glassBlur: zeroBlur ? 0 : widgetBlur
     readonly property real glassLiquid: zeroBlur ? 0 : widgetGlassEffect
     readonly property real glassRim: zeroBlur ? 0 : (widgetReflection * Math.max(0.25, widgetGlassEffect))
     readonly property real glassGrain: zeroBlur ? 0 : (dock ? dock.glassGrain : 0.03)
@@ -328,6 +329,7 @@ Scope {
     onWidgetScaleChanged: { scheduleSave(); if (ready) rescaleTimer.restart(); }
     onWidgetGlassEffectChanged: scheduleSave()
     onWidgetReflectionChanged: scheduleSave()
+    onWidgetBlurChanged: scheduleSave()
     // after the slider settles, snap every widget onto the new grid
     Timer { id: rescaleTimer; interval: 300; onTriggered: { root.normalizePositions(); root.recount(); root.scheduleSave(); } }
 
@@ -338,7 +340,7 @@ Scope {
             list.push({ id: m.wid, type: m.wtype, style: m.wstyle, size: m.wsize, mode: m.wmode || "auto", src: m.wsrc || "", x: m.wx, y: m.wy });
         }
         return { tempUnit: tempUnit, locMode: locMode, cityName: cityName, widgetScale: widgetScale,
-                 widgetGlassEffect: widgetGlassEffect, widgetReflection: widgetReflection, widgets: list };
+                 widgetGlassEffect: widgetGlassEffect, widgetReflection: widgetReflection, widgetBlur: widgetBlur, widgets: list };
     }
     function saveSettings() {
         store.setText(JSON.stringify(buildSettingsObj(), null, 2));
@@ -351,6 +353,7 @@ Scope {
         if (typeof o.widgetScale === "number" && isFinite(o.widgetScale)) widgetScale = Math.max(0.6, Math.min(1.5, o.widgetScale));
         if (typeof o.widgetGlassEffect === "number" && isFinite(o.widgetGlassEffect)) widgetGlassEffect = Math.max(0.0, Math.min(2.0, o.widgetGlassEffect));
         if (typeof o.widgetReflection === "number" && isFinite(o.widgetReflection)) widgetReflection = Math.max(0.0, Math.min(1.5, o.widgetReflection));
+        if (typeof o.widgetBlur === "number" && isFinite(o.widgetBlur)) widgetBlur = Math.max(0, Math.min(48, o.widgetBlur));
         if (Array.isArray(o.widgets)) {
             wmodel.clear();
             for (var i = 0; i < o.widgets.length; i++) {
