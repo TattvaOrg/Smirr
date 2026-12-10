@@ -46,10 +46,10 @@
 // Star a wallpaper to pin it to the top. Applied through Noctalia / awww / swww / hyprpaper, or your own "wallpaperCmd" ({} = image path).
 // Clipboard history + Emoji live inside Spotlight (the clipboard and smiley buttons next to the search field):
 //   needs wl-clipboard + cliphist (this shell starts the `wl-paste --watch cliphist store` watchers itself, unless you already run them).
-//   bind = SUPER, V, exec, qs -c DewShell ipc call spotlight clipboard       # Clipboard history (replace any default SUPER+V bind)
+//   bind = SUPER, B, exec, qs -c DewShell ipc call spotlight clipboard       # Clipboard history (replace any default SUPER+B bind)
 //   bind = SUPER, period, exec, qs -c DewShell ipc call spotlight emoji      # Emoji picker
 // Hyprland (Lua):
-//   hl.bind("SUPER + V", hl.dsp.exec_cmd("qs -c DewShell ipc call spotlight clipboard"))
+//   hl.bind("SUPER + B", hl.dsp.exec_cmd("qs -c DewShell ipc call spotlight clipboard"))
 //   hl.bind("SUPER + period", hl.dsp.exec_cmd("qs -c DewShell ipc call spotlight emoji"))
 //   (use the same `qs -c <name>` prefix you use for the Spotlight bind; `ipc call spotlight apps` opens the Applications panel)
 // Return pastes the entry into the focused app, Shift+Return only copies it, Delete removes it from the history.

@@ -32,7 +32,7 @@ window-rule {
 binds {
     Mod+Space { spawn "qs" "-c" "DewShell" "ipc" "call" "spotlight" "toggle"; }
     Mod+Z { spawn "qs" "-c" "DewShell" "ipc" "call" "settings" "toggle"; }
-    Mod+V { spawn "qs" "-c" "DewShell" "ipc" "call" "spotlight" "clipboard"; }
+    Mod+B { spawn "qs" "-c" "DewShell" "ipc" "call" "spotlight" "clipboard"; }
     Mod+Period { spawn "qs" "-c" "DewShell" "ipc" "call" "spotlight" "emoji"; }
     Mod+L { spawn "sh" "-c" "~/.config/quickshell/DewLock/lock-via-ipc.sh"; }
 

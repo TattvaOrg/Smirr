@@ -121,7 +121,7 @@ Default binds included in `dew.kdl`:
 |---|---|
 | `Mod + Space` | Toggle Spotlight |
 | `Mod + Z` | Toggle System Settings |
-| `Mod + V` | Clipboard History |
+| `Mod + B` | Clipboard History |
 | `Mod + Period` | Emoji Picker |
 | `Mod + L` | Lock Screen (`DewLock`) |
 | `Alt + Tab` / `Alt + Shift + Tab` | Window Switcher |
