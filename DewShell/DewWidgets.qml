@@ -39,10 +39,12 @@ Scope {
 
     // Liquid Glass look = the Appearance sliders (Translucency / Blur / Liquid strength) of the Dock + Menu Bar
     readonly property bool zeroBlur: !!dock && dock.transparentMode && dock.transparentWidgets
+    property real widgetGlassEffect: 1.0
+    property real widgetReflection: 0.45
     readonly property real glassOpacity: zeroBlur ? 0 : (dock ? dock.glassOpacity : 0.42)
     readonly property real glassBlur: zeroBlur ? 0 : ((dock ? dock.glassBlur : 5) + 11)     // the Appearance blur slider, plus 11 more for widgets
-    readonly property real glassLiquid: zeroBlur ? 0 : (dock ? dock.glassLiquid : 1.0)
-    readonly property real glassRim: zeroBlur ? 0 : (dock ? dock.glassRim : 0.45)
+    readonly property real glassLiquid: zeroBlur ? 0 : widgetGlassEffect
+    readonly property real glassRim: zeroBlur ? 0 : (widgetReflection * Math.max(0.25, widgetGlassEffect))
     readonly property real glassGrain: zeroBlur ? 0 : (dock ? dock.glassGrain : 0.03)
     // widgets keep their own look: the shell's Light / Dark setting does not change them (each widget's own style still can)
     readonly property bool darkGlass: true
@@ -324,6 +326,8 @@ Scope {
     onLocModeChanged: { scheduleSave(); refreshSoon(); }
     onCityNameChanged: { scheduleSave(); refreshSoon(); }
     onWidgetScaleChanged: { scheduleSave(); if (ready) rescaleTimer.restart(); }
+    onWidgetGlassEffectChanged: scheduleSave()
+    onWidgetReflectionChanged: scheduleSave()
     // after the slider settles, snap every widget onto the new grid
     Timer { id: rescaleTimer; interval: 300; onTriggered: { root.normalizePositions(); root.recount(); root.scheduleSave(); } }
 
@@ -333,7 +337,8 @@ Scope {
             var m = wmodel.get(i);
             list.push({ id: m.wid, type: m.wtype, style: m.wstyle, size: m.wsize, mode: m.wmode || "auto", src: m.wsrc || "", x: m.wx, y: m.wy });
         }
-        return { tempUnit: tempUnit, locMode: locMode, cityName: cityName, widgetScale: widgetScale, widgets: list };
+        return { tempUnit: tempUnit, locMode: locMode, cityName: cityName, widgetScale: widgetScale,
+                 widgetGlassEffect: widgetGlassEffect, widgetReflection: widgetReflection, widgets: list };
     }
     function saveSettings() {
         store.setText(JSON.stringify(buildSettingsObj(), null, 2));
@@ -344,6 +349,8 @@ Scope {
         if (o.locMode === "auto" || o.locMode === "city") locMode = o.locMode;
         if (typeof o.cityName === "string") cityName = o.cityName;
         if (typeof o.widgetScale === "number" && isFinite(o.widgetScale)) widgetScale = Math.max(0.6, Math.min(1.5, o.widgetScale));
+        if (typeof o.widgetGlassEffect === "number" && isFinite(o.widgetGlassEffect)) widgetGlassEffect = Math.max(0.0, Math.min(2.0, o.widgetGlassEffect));
+        if (typeof o.widgetReflection === "number" && isFinite(o.widgetReflection)) widgetReflection = Math.max(0.0, Math.min(1.5, o.widgetReflection));
         if (Array.isArray(o.widgets)) {
             wmodel.clear();
             for (var i = 0; i < o.widgets.length; i++) {

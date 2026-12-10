@@ -3099,6 +3099,32 @@ Scope {
                             onReleased: { if (wgPane.wdg) wgPane.wdg.widgetScale = Math.round(pend * 100) / 100; }
                         }
                     }
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Widget glass effect")
+                        subtitle: I18n.tr("Liquid glass refraction and depth for desktop widgets (") + Math.round((wgPane.wdg ? wgPane.wdg.widgetGlassEffect : 1) * 100) + "%)"
+                        SSlider {
+                            t: pal
+                            from: 0.0; to: 2.0; stepSize: 0.05
+                            value: wgPane.wdg ? wgPane.wdg.widgetGlassEffect : 1.0
+                            leftLabel: I18n.tr("Off"); rightLabel: I18n.tr("Strong")
+                            resetValue: 1.0
+                            onMoved: v => { if (wgPane.wdg) wgPane.wdg.widgetGlassEffect = Math.round(v * 100) / 100; }
+                        }
+                    }
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Widget reflection")
+                        subtitle: I18n.tr("Edge highlight and specular reflection on desktop widgets (") + Math.round((wgPane.wdg ? wgPane.wdg.widgetReflection : 0.45) * 100) + "%)"
+                        SSlider {
+                            t: pal
+                            from: 0.0; to: 1.5; stepSize: 0.05
+                            value: wgPane.wdg ? wgPane.wdg.widgetReflection : 0.45
+                            leftLabel: I18n.tr("None"); rightLabel: I18n.tr("Bright")
+                            resetValue: 0.45
+                            onMoved: v => { if (wgPane.wdg) wgPane.wdg.widgetReflection = Math.round(v * 100) / 100; }
+                        }
+                    }
                 }
 
                 // ── Add ──
