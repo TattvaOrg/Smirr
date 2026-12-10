@@ -780,13 +780,13 @@ Scope {
             readonly property string fam: root.fontFamily
             readonly property color accent: root.accent
             readonly property bool glass: root.liquidActive
-            property color content: glass ? (dark ? Qt.rgba(0.09, 0.09, 0.10, 0.58) : Qt.rgba(0.97, 0.97, 0.98, 0.62))
-                                          : (dark ? "#1E1E1E" : "#F5F5F7")
+            property color content: glass ? (dark ? Qt.rgba(0.09, 0.09, 0.10, 0.58) : Qt.rgba(1.0, 1.0, 1.0, 0.82))
+                                          : (dark ? "#1E1E1E" : "#FFFFFF")
             Behavior on content { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
-            property color sidebar: dark ? "#292929" : "#E9E9EC"
+            property color sidebar: dark ? "#292929" : "#ECECEE"
             Behavior on sidebar { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
             // the pages are opaque (only the sidebar is translucent), so the cards are solid too
-            property color contentSolid: dark ? "#1E1E1E" : "#F5F5F7"
+            property color contentSolid: dark ? "#1E1E1E" : "#FFFFFF"
             Behavior on contentSolid { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
             readonly property real sidebarBaseAlpha: dark ? 0.55 : 0.60
             readonly property real sidebarBlurAlpha: root.sidebarZeroBlur
@@ -797,9 +797,9 @@ Scope {
             property color sidebarGlass: dark ? Qt.rgba(0.17, 0.17, 0.18, sidebarBlurAlpha)
                                               : Qt.rgba(0.94, 0.94, 0.96, sidebarBlurAlpha)
             Behavior on sidebarGlass { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
-            property color card: dark ? "#2B2B2D" : "#FFFFFF"
+            property color card: dark ? "#2B2B2D" : "#F5F5F7"
             Behavior on card { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
-            property color cardBorder: dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.12)
+            property color cardBorder: dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.07)
             Behavior on cardBorder { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
             property color windowBorder: dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.22)
             Behavior on windowBorder { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
@@ -807,7 +807,7 @@ Scope {
             readonly property color edgeOuter: Qt.rgba(1, 1, 1, 0.50)
             property color edgeInner: dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.65)
             Behavior on edgeInner { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
-            property color sep: dark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.12)
+            property color sep: dark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.08)
             Behavior on sep { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
             property color text: dark ? "#F5F5F7" : "#1D1D1F"
             Behavior on text { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
