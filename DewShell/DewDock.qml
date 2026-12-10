@@ -1115,7 +1115,7 @@ Scope {
                         Repeater {
                             model: [
                                 { c: "#FF5F57", g: "\u00D7", on: true },
-                                { c: "#FEBC2E", g: "\u2212", on: false },     // minimize: not available (greyed out)
+                                { c: "#FEBC2E", g: "\u2212", on: true },
                                 { c: "#28C840", g: "↗", on: true }
                             ]
                             delegate: Rectangle {
@@ -1169,7 +1169,7 @@ Scope {
                         hoverEnabled: true
                         onClicked: mouse => {
                             if (mouse.x < 22) prefsWindow.visible = false;
-                            else if (mouse.x < 44) { }      // minimize is greyed out and does nothing
+                            else if (mouse.x < 44) prefsWindow.showMinimized();
                             else if (mouse.x < 58) {
                                 if (prefsWindow.visibility === Window.FullScreen) prefsWindow.showNormal();
                                 else prefsWindow.showFullScreen();
