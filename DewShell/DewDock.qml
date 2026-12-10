@@ -3704,7 +3704,7 @@ Scope {
                 id: lockPane
                 spacing: 10
                 property bool isLogin: false
-                property string slot: "top"
+                property string slot: root.lockMediaSlot || "top"
                 property bool selectingLockWall: false
                 property int lockWallVer: 0
                 property string lockWallNotice: ""
@@ -3917,7 +3917,8 @@ Scope {
                                 Image {
                                     id: lockWallImg
                                     anchors.fill: parent
-                                    cache: false
+                                    cache: true
+                                    asynchronous: true
                                     fillMode: Image.PreserveAspectCrop
                                     sourceSize: Qt.size(192, 108)
                                     source: parent.effWall !== "" ? ("file://" + parent.effWall + "?" + lockPane.lockWallVer) : ""
@@ -3974,7 +3975,8 @@ Scope {
                                 Image {
                                     id: loginWallImg
                                     anchors.fill: parent
-                                    cache: false
+                                    cache: true
+                                    asynchronous: true
                                     fillMode: Image.PreserveAspectCrop
                                     sourceSize: Qt.size(192, 108)
                                     source: parent.effLoginWall !== "" ? ("file://" + parent.effLoginWall + "?" + lockPane.loginWallVer) : ""
