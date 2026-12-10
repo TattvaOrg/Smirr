@@ -205,6 +205,11 @@ Canvas {
             ctx.beginPath(); ctx.arc(9.2, 9, 7.4, -0.62, 0.62); ctx.stroke();
         } else if (k === "bolt") {
             poly([10, 1.5, 4.5, 10, 8.4, 10, 7.6, 16.5, 13.5, 7.6, 9.6, 7.6], true);
+        } else if (k === "gamepad") {
+            rrect(2.2, 5.2, 13.6, 7.6, 3.8); ctx.stroke();
+            line(5.0, 9.0, 7.6, 9.0); line(6.3, 7.7, 6.3, 10.3);
+            circ(11.6, 8.2, 0.9); ctx.fill();
+            circ(13.1, 9.7, 0.9); ctx.fill();
         } else if (k === "appstore") {
             ctx.lineWidth = 2.3;
             line(10.0, 2.56, 5.5, 11.56);                       // left leg
