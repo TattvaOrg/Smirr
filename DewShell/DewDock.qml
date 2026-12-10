@@ -152,16 +152,13 @@ Scope {
     // Appearance: the Menu Bar resolves "auto" (light by day, dark by night) and keeps both windows in step
     function setAppearance(mode) {
         if (["light", "dark", "auto"].indexOf(mode) < 0) return;
-        appearanceMode = mode;
-        if (mode === "auto") {
-            var h = new Date().getHours();
-            darkMode = bar && bar.autoIsDark ? bar.autoIsDark() : (h < 7 || h >= 19);
-        } else darkMode = mode === "dark";
-        // Update this window first so its palette reacts immediately, then keep the Menu Bar in sync.
-        if (bar && bar.setAppearance) {
+        var nextDark = mode === "auto"
+            ? (bar && bar.autoIsDark ? bar.autoIsDark() : (new Date().getHours() < 7 || new Date().getHours() >= 19))
+            : (mode === "dark");
+        if (appearanceMode !== mode) appearanceMode = mode;
+        if (darkMode !== nextDark) darkMode = nextDark;
+        if (bar && bar.setAppearance && (bar.appearanceMode !== mode || bar.darkMode !== nextDark)) {
             bar.setAppearance(mode);
-            appearanceMode = mode;
-            darkMode = bar.darkMode;
         }
     }
 
@@ -783,38 +780,57 @@ Scope {
             readonly property string fam: root.fontFamily
             readonly property color accent: root.accent
             readonly property bool glass: root.liquidActive
-            readonly property color content: glass ? (dark ? Qt.rgba(0.09, 0.09, 0.10, 0.58) : Qt.rgba(0.97, 0.97, 0.98, 0.62))
-                                                   : (dark ? "#1E1E1E" : "#F5F5F7")
-            readonly property color sidebar: dark ? "#292929" : "#E9E9EC"
+            property color content: glass ? (dark ? Qt.rgba(0.09, 0.09, 0.10, 0.58) : Qt.rgba(0.97, 0.97, 0.98, 0.62))
+                                          : (dark ? "#1E1E1E" : "#F5F5F7")
+            Behavior on content { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            property color sidebar: dark ? "#292929" : "#E9E9EC"
+            Behavior on sidebar { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
             // the pages are opaque (only the sidebar is translucent), so the cards are solid too
-            readonly property color contentSolid: dark ? "#1E1E1E" : "#F5F5F7"
+            property color contentSolid: dark ? "#1E1E1E" : "#F5F5F7"
+            Behavior on contentSolid { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
             readonly property real sidebarBaseAlpha: dark ? 0.55 : 0.60
             readonly property real sidebarBlurAlpha: root.sidebarZeroBlur
                 ? 0
                 : (root.glassBlur <= 5
                     ? sidebarBaseAlpha * (0.35 + 0.65 * (root.glassBlur / 5))
                     : Math.min(0.88, sidebarBaseAlpha + (0.88 - sidebarBaseAlpha) * ((root.glassBlur - 5) / 75)))
-            readonly property color sidebarGlass: dark ? Qt.rgba(0.17, 0.17, 0.18, sidebarBlurAlpha)
-                                                       : Qt.rgba(0.94, 0.94, 0.96, sidebarBlurAlpha)
-            readonly property color card: dark ? "#2B2B2D" : "#FFFFFF"
-            readonly property color cardBorder: dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.12)
-            readonly property color windowBorder: dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.22)
+            property color sidebarGlass: dark ? Qt.rgba(0.17, 0.17, 0.18, sidebarBlurAlpha)
+                                              : Qt.rgba(0.94, 0.94, 0.96, sidebarBlurAlpha)
+            Behavior on sidebarGlass { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            property color card: dark ? "#2B2B2D" : "#FFFFFF"
+            Behavior on card { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            property color cardBorder: dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.12)
+            Behavior on cardBorder { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            property color windowBorder: dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.22)
+            Behavior on windowBorder { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
             // two-tone macOS window edge: a thin dark line outside, a soft highlight just inside it
             readonly property color edgeOuter: Qt.rgba(1, 1, 1, 0.50)
-            readonly property color edgeInner: dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.65)
-            readonly property color sep: dark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.12)
-            readonly property color text: dark ? "#F5F5F7" : "#1D1D1F"
-            readonly property color text2: dark ? Qt.rgba(1, 1, 1, 0.56) : Qt.rgba(0, 0, 0, 0.52)
-            readonly property color text3: dark ? Qt.rgba(1, 1, 1, 0.32) : Qt.rgba(0, 0, 0, 0.30)
-            readonly property color track: dark ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(0, 0, 0, 0.13)
-            readonly property color switchOff: dark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0, 0, 0, 0.14)
-            readonly property color ctrl: dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.06)
-            readonly property color ctrlSel: dark ? "#636366" : "#FFFFFF"
-            readonly property color button: dark ? Qt.rgba(1, 1, 1, 0.13) : "#FFFFFF"
-            readonly property color buttonPressed: dark ? Qt.rgba(1, 1, 1, 0.24) : "#E4E4E7"
-            readonly property color buttonBorder: dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.20)
-            readonly property color field: dark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.06)
-            readonly property color hover: dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05)
+            property color edgeInner: dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.65)
+            Behavior on edgeInner { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            property color sep: dark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.12)
+            Behavior on sep { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            property color text: dark ? "#F5F5F7" : "#1D1D1F"
+            Behavior on text { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            property color text2: dark ? Qt.rgba(1, 1, 1, 0.56) : Qt.rgba(0, 0, 0, 0.52)
+            Behavior on text2 { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            property color text3: dark ? Qt.rgba(1, 1, 1, 0.32) : Qt.rgba(0, 0, 0, 0.30)
+            Behavior on text3 { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            property color track: dark ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(0, 0, 0, 0.13)
+            Behavior on track { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            property color switchOff: dark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0, 0, 0, 0.14)
+            Behavior on switchOff { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            property color ctrl: dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.06)
+            Behavior on ctrl { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            property color ctrlSel: dark ? "#636366" : "#FFFFFF"
+            Behavior on ctrlSel { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            property color button: dark ? Qt.rgba(1, 1, 1, 0.13) : "#FFFFFF"
+            Behavior on button { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            property color buttonPressed: dark ? Qt.rgba(1, 1, 1, 0.24) : "#E4E4E7"
+            property color buttonBorder: dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.20)
+            Behavior on buttonBorder { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            property color field: dark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.06)
+            Behavior on field { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            property color hover: dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05)
             readonly property color selInactive: dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
             function lightBorder(active, c) { return active ? Qt.darker(c, dark ? 1.12 : 1.22) : "transparent"; }
             readonly property color lightOff: dark ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(0, 0, 0, 0.15)
