@@ -258,62 +258,142 @@ Item {
         id: cBatteries
         Item {
             readonly property var ctx: parent ? parent.ctx : null
-            readonly property bool med: ctx && ctx.size !== "s"
+            readonly property bool compact: !ctx || ctx.size === "s"
+            readonly property bool tall: ctx && (ctx.size === "tall2" || ctx.size === "tall3")
             readonly property var list: root.batteries
             function ringColor(b) { return ctx && ctx.mono ? ctx.fg : (b.pct <= 20 && !b.charging ? "#FF453A" : "#30D158"); }
-            // small: up to four rings
-            Grid {
-                visible: !parent.med
+
+            // Small (1x1 cell): single large crisp ring when 1 battery, or 2-row compact cards when 2+ batteries
+            Item {
+                visible: parent.compact && list.length <= 1
+                anchors.fill: parent
+                readonly property var b: list.length > 0 ? list[0] : ({ name: "Battery", pct: 0, charging: false, kind: "laptop" })
+                Canvas {
+                    id: singleRing
+                    anchors.centerIn: parent
+                    anchors.verticalCenterOffset: -10
+                    width: 92; height: 92
+                    property real pct: parent.b ? parent.b.pct : 0
+                    property color col: parent.b ? ringColor(parent.b) : "gray"
+                    onPctChanged: requestPaint(); onColChanged: requestPaint()
+                    onPaint: {
+                        var c = getContext("2d"); c.reset(); var r = width / 2 - 4;
+                        c.lineWidth = 7; c.lineCap = "round";
+                        c.strokeStyle = Qt.rgba(1, 1, 1, 0.16); c.beginPath(); c.arc(width / 2, height / 2, r, 0, Math.PI * 2); c.stroke();
+                        c.strokeStyle = col; c.beginPath(); c.arc(width / 2, height / 2, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct / 100); c.stroke();
+                    }
+                    WIcon { anchors.centerIn: parent; width: 30; height: 30; kind: singleRing.parent.b.kind; color: ctx ? ctx.fg : "white"; tinted: true }
+                }
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.top: singleRing.bottom
+                    anchors.topMargin: 8
+                    spacing: 4
+                    WGlyph {
+                        visible: !!(parent.parent.b && parent.parent.b.charging)
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 13; height: 13; kind: "bolt"
+                        color: ctx && ctx.mono ? ctx.fg : "#30D158"
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: (parent.parent.b ? parent.parent.b.pct : 0) + "%"
+                        color: ctx ? ctx.fg : "white"
+                        font.family: Fonts.forWeight(Font.Bold, root.fam); font.weight: Font.Bold; font.pixelSize: 18
+                    }
+                }
+            }
+
+            Column {
+                visible: parent.compact && list.length > 1
                 anchors.centerIn: parent
-                // one battery is a single column, otherwise the empty second column throws the ring off centre
-                columns: Math.min(2, Math.max(1, Math.min(4, list.length)))
-                spacing: 14
+                width: parent.width
+                spacing: 10
                 Repeater {
-                    model: Math.max(1, Math.min(4, list.length))
+                    model: Math.min(2, list.length)
                     delegate: Item {
                         required property int index
                         readonly property var b: list[index]
-                        width: 58; height: 58
+                        width: parent.width; height: 52
                         Canvas {
-                            anchors.fill: parent
+                            id: miniRing
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 44; height: 44
                             property real pct: b ? b.pct : 0
                             property color col: b ? ringColor(b) : "gray"
                             onPctChanged: requestPaint(); onColChanged: requestPaint()
                             onPaint: {
                                 var c = getContext("2d"); c.reset(); var r = width / 2 - 3;
-                                c.lineWidth = 5; c.lineCap = "round";
+                                c.lineWidth = 4.5; c.lineCap = "round";
                                 c.strokeStyle = Qt.rgba(1, 1, 1, 0.16); c.beginPath(); c.arc(width / 2, height / 2, r, 0, Math.PI * 2); c.stroke();
                                 c.strokeStyle = col; c.beginPath(); c.arc(width / 2, height / 2, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct / 100); c.stroke();
                             }
+                            WIcon { anchors.centerIn: parent; width: 18; height: 18; kind: b ? b.kind : "laptop"; color: ctx ? ctx.fg : "white"; tinted: true }
                         }
-                        WIcon { anchors.centerIn: parent; width: 22; height: 22; anchors.verticalCenterOffset: (b && b.charging) ? -4 : 0; kind: b ? b.kind : "laptop"; color: ctx ? ctx.fg : "white"; tinted: true }
-                        Text {
-                            visible: !!(b && b.charging)
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: 13
-                            text: "\u26A1"; color: ctx && ctx.mono ? ctx.fg : "#30D158"; font.family: Fonts.forWeight(Font.Normal, root.fam); font.pixelSize: 10
+                        Column {
+                            anchors.left: miniRing.right; anchors.leftMargin: 10
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 2
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                text: b ? b.name : ""
+                                color: ctx ? ctx.fg2 : "gray"
+                                font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 11; font.weight: Font.DemiBold
+                            }
+                            Row {
+                                spacing: 3
+                                WGlyph {
+                                    visible: !!(b && b.charging)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 11; height: 11; kind: "bolt"
+                                    color: ctx && ctx.mono ? ctx.fg : "#30D158"
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: (b ? b.pct : 0) + "%"
+                                    color: ctx ? ctx.fg : "white"
+                                    font.family: Fonts.forWeight(Font.Bold, root.fam); font.pixelSize: 15; font.weight: Font.Bold
+                                }
+                            }
                         }
                     }
                 }
             }
-            // medium: list rows
+
+            // Medium (2x1 row) or Tall (1x2 col): clean vector icon + bar + vector bolt + %
             Column {
-                visible: parent.med
+                visible: !parent.compact
                 anchors.fill: parent
                 spacing: 8
                 Repeater {
-                    model: Math.min(4, list.length)
+                    model: Math.min(parent.parent.tall ? 4 : 3, list.length)
                     delegate: Item {
                         required property int index
                         readonly property var b: list[index]
                         width: parent.width; height: 26
-                        WIcon { anchors.verticalCenter: parent.verticalCenter; width: 22; height: 22; kind: b.kind; color: ctx ? ctx.fg : "white"; tinted: true }
-                        Text { x: 32; anchors.verticalCenter: parent.verticalCenter; width: 110; elide: Text.ElideRight; text: b.name; color: ctx ? ctx.fg : "white"; font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 13; font.weight: Font.DemiBold }
+                        WIcon { anchors.verticalCenter: parent.verticalCenter; width: 20; height: 20; kind: b.kind; color: ctx ? ctx.fg : "white"; tinted: true }
+                        Text { x: 28; anchors.verticalCenter: parent.verticalCenter; width: Math.min(100, parent.width * 0.34); elide: Text.ElideRight; text: b.name; color: ctx ? ctx.fg : "white"; font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 13; font.weight: Font.DemiBold }
                         Rectangle {
-                            x: 150; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 150 - 54; height: 7; radius: 3.5; color: Qt.rgba(1, 1, 1, 0.16)
+                            x: Math.min(134, parent.width * 0.44); anchors.verticalCenter: parent.verticalCenter; width: Math.max(24, parent.width - x - 54); height: 7; radius: 3.5; color: Qt.rgba(1, 1, 1, 0.16)
                             Rectangle { width: parent.width * b.pct / 100; height: parent.height; radius: 3.5; color: ringColor(b) }
                         }
-                        Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: (b.charging ? "⚡" : "") + b.pct + "%"; color: ctx ? ctx.fg : "white"; font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 13; font.weight: Font.DemiBold }
+                        Row {
+                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                            spacing: 3
+                            WGlyph {
+                                visible: !!b.charging
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 11; height: 11; kind: "bolt"
+                                color: ctx && ctx.mono ? ctx.fg : "#30D158"
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: b.pct + "%"
+                                color: ctx ? ctx.fg : "white"
+                                font.family: Fonts.forWeight(Font.DemiBold, root.fam); font.pixelSize: 13; font.weight: Font.DemiBold
+                            }
+                        }
                     }
                 }
             }
@@ -932,10 +1012,10 @@ Item {
             readonly property bool med: ctx && ctx.size === "m"
             readonly property bool large: ctx && ctx.size === "l"
             readonly property var items: [
-                { id: "wifi",  label: I18n.tr("Wi-Fi"),       icon: "Wi", on: !!(root.bar && root.bar.wifiOn),     col: root.accent },
-                { id: "bt",    label: I18n.tr("Bluetooth"),   icon: "BT", on: !!(root.bar && root.bar.btOn),       col: "#0A84FF" },
-                { id: "game",  label: I18n.tr("Game Mode"),   icon: "GM", on: !!(root.bar && root.bar.gaming),     col: "#FF9F0A" },
-                { id: "dnd",   label: I18n.tr("Focus"),       icon: "DN", on: !!(root.bar && root.bar.dnd),        col: "#BF5AF2" }
+                { id: "wifi",  label: I18n.tr("Wi-Fi"),       glyph: "wifi",      on: !!(root.bar && root.bar.wifiOn),     col: root.accent },
+                { id: "bt",    label: I18n.tr("Bluetooth"),   glyph: "bluetooth", on: !!(root.bar && root.bar.btOn),       col: "#0A84FF" },
+                { id: "game",  label: I18n.tr("Game Mode"),   glyph: "gamepad",   on: !!(root.bar && root.bar.gaming),     col: "#FF9F0A" },
+                { id: "dnd",   label: I18n.tr("Focus"),       glyph: "moon",      on: !!(root.bar && root.bar.dnd),        col: "#BF5AF2" }
             ]
             function fire(id) {
                 if (!root.bar) return;
@@ -971,13 +1051,13 @@ Item {
                             spacing: 4
                             Rectangle {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                width: 28; height: 28; radius: 14
+                                width: 30; height: 30; radius: 15
                                 color: tg.modelData.on ? tg.modelData.col : (ctx && ctx.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.10))
-                                Text {
+                                WGlyph {
                                     anchors.centerIn: parent
-                                    text: tg.modelData.icon
+                                    width: 16; height: 16
+                                    kind: tg.modelData.glyph
                                     color: tg.modelData.on ? "white" : (ctx ? ctx.fg : "white")
-                                    font.family: Fonts.forWeight(Font.Bold, root.fam); font.weight: Font.Bold; font.pixelSize: 10
                                 }
                             }
                             Text {
