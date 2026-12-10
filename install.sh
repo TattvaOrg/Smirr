@@ -1962,12 +1962,16 @@ add_autostart() {
                         'dew Settings' \
                         'window-floating' \
                         'spotlight' \
+                        'Mod+B' \
                         'switcher'; do
                         if ! grep -qF "$req" "$niri_dir/dew.kdl"; then
                             kdl_ok=0
                             break
                         fi
                     done
+                    if grep -qF 'Mod+V' "$niri_dir/dew.kdl"; then
+                        kdl_ok=0
+                    fi
                     if [ "$kdl_ok" = 1 ]; then
                         ok "Niri config snippet already up to date -> $niri_dir/dew.kdl"
                     else
