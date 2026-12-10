@@ -826,9 +826,10 @@ Scope {
         // ── frame ──
         Rectangle {
             id: frame
-            // drawn at a scaled size: the whole window content shrinks with the UI scale, the window itself shrinks to match
-            width: parent.width / root.uiS; height: parent.height / root.uiS
+            // drawn at a scaled size: rounded to integer px so text and 1px borders stay crisp without subpixel tearing
+            width: Math.round(parent.width / root.uiS); height: Math.round(parent.height / root.uiS)
             scale: root.uiS; transformOrigin: Item.TopLeft
+            antialiasing: true
             radius: 12
             color: "transparent"        // the sidebar is translucent (blur of what is behind the window), the pages are opaque
             border.width: 1
@@ -1591,12 +1592,12 @@ Scope {
                     SRow {
                         t: pal
                         title: I18n.tr("Setting UI scale")
-                        subtitle: I18n.tr("Scales the inner Settings UI and shell popups without resizing the Settings window (") + Math.round((root.bar ? root.bar.uiScale : 1) * 100) + "%)"
+                        subtitle: I18n.tr("Scales only the inner Settings UI without changing the window or menu bar (") + Math.round((root.bar ? root.bar.uiScale : 0.9) * 100) + "%)"
                         SSlider {
                             id: scaleSlider
                             t: pal; from: 0.5; to: 1.25; stepSize: 0.05
-                            resetValue: 1.0
-                            value: root.bar ? root.bar.uiScaleManual : 1
+                            resetValue: 0.90
+                            value: root.bar ? root.bar.uiScaleManual : 0.90
                             leftLabel: I18n.tr("Smaller"); rightLabel: I18n.tr("Larger")
                             onMoved: v => {
                                 if (root.bar) root.bar.uiScaleManual = Math.round(v * 100) / 100;
