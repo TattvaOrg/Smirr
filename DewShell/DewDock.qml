@@ -186,8 +186,10 @@ Scope {
     // default, so the Dock glass was a 15 fps, pause-while-windows-open snapshot unless that was found and switched on.
     property bool glassLive: true
     readonly property bool glassRT: glassLive
-    property real settingsBlur: 0.85       // Settings-only: 0 = total transparent, 1 = full blur/solid on both left & right panes
-    property string settingsOuterEffect: "liquid" // Settings-only: "solid" | "liquid" for the outer frame & gap between panes
+    property real settingsBlurDark: 1.0   // Settings-only (Dark): 0 = total transparent, 1 = full blur/solid (default 1.0)
+    property real settingsBlurLight: 0.0  // Settings-only (Light): 0 = total transparent, 1 = full blur/solid (default 0.0)
+    readonly property real settingsBlur: darkMode ? settingsBlurDark : settingsBlurLight
+    property string settingsOuterEffect: "solid" // Settings-only: "solid" | "liquid" for the outer frame & gap between panes
     property real glassBlur: 5            // Liquid Glass backdrop blur radius, px (settings slider)
     readonly property real dockBlurBoost: 8    // extra px of blur added on top of glassBlur for the Dock glass only
     property bool transparentMode: false
@@ -2552,10 +2554,14 @@ Scope {
                         SSlider {
                             t: pal
                             from: 0.0; to: 1.0; stepSize: 0.02
-                            value: root.settingsBlur
+                            value: root.darkMode ? root.settingsBlurDark : root.settingsBlurLight
                             leftLabel: I18n.tr("Transparent"); rightLabel: I18n.tr("Blur")
-                            resetValue: 0.85
-                            onMoved: v => root.settingsBlur = Math.round(v * 100) / 100
+                            resetValue: root.darkMode ? 1.0 : 0.0
+                            onMoved: v => {
+                                var r = Math.round(v * 100) / 100;
+                                if (root.darkMode) root.settingsBlurDark = r;
+                                else root.settingsBlurLight = r;
+                            }
                         }
                     }
                     SRow {
@@ -4969,7 +4975,7 @@ Scope {
         iconSize = 52; magnification = 1.7; magnificationEnabled = true;
         spacing = 6; margin = 6; cornerRadius = 18;
         darkMode = true; appearanceMode = "dark"; glassOpacity = 0.42; glassBlur = 5; glassLiquid = 1.0; dockStyle = "blur"; accent = "#0a84ff"; fontFamily = "Open Runde";
-        settingsBlur = 0.85; settingsOuterEffect = "liquid";
+        settingsBlurDark = 1.0; settingsBlurLight = 0.0; settingsOuterEffect = "solid";
         transparentMode = false; transparentDock = true; transparentWidgets = true; transparentBar = true; transparentSidebar = true;
         iconTint = false; iconTintColor = "#0a84ff"; iconTintStrength = 1.0;
         hideMode = "smart"; hideDelay = 450; monitor = "";
@@ -4980,7 +4986,7 @@ Scope {
     readonly property string settingsSig: [dockEnabled, settingsEnabled, desktopIcons, desktopIconSize, iconSize, magnification, magnificationEnabled, spacing, margin,
         cornerRadius, darkMode, appearanceMode, glassOpacity, glassBlur, glassLiquid, dockStyle, wallpaperPath, String(accent), fontFamily, hideMode, hideDelay, monitor,
         showTrash, showLabels, showIndicators, bounceOnLaunch, showThumbs, windowCapture, glassLive, iconTint, iconTintColor, iconTintStrength,
-        transparentMode, transparentDock, transparentWidgets, transparentBar, transparentSidebar, settingsBlur, settingsOuterEffect].join("|")
+        transparentMode, transparentDock, transparentWidgets, transparentBar, transparentSidebar, settingsBlurDark, settingsBlurLight, settingsOuterEffect].join("|")
     property bool settingsReady: false
     property string lockMediaSlot: ""
     onSettingsSigChanged: if (settingsReady) saveTimer.restart()
@@ -5001,7 +5007,7 @@ Scope {
             iconTint: iconTint, iconTintColor: iconTintColor, iconTintStrength: iconTintStrength,
             transparentMode: transparentMode, transparentDock: transparentDock, transparentWidgets: transparentWidgets,
             transparentBar: transparentBar, transparentSidebar: transparentSidebar,
-            settingsBlur: settingsBlur, settingsOuterEffect: settingsOuterEffect
+            settingsBlurDark: settingsBlurDark, settingsBlurLight: settingsBlurLight, settingsOuterEffect: settingsOuterEffect
         };
     }
     function saveSettings() {
@@ -5014,7 +5020,7 @@ Scope {
                     "darkMode", "appearanceMode", "glassOpacity", "dockStyle", "wallpaperPath", "glassDebug", "glassRim", "glassGrain", "glassLiquid", "glassBlur", "accent", "fontFamily", "hideMode", "hideDelay", "monitor",
                     "showTrash", "showLabels", "showIndicators", "bounceOnLaunch", "showThumbs", "windowCapture", "glassLive", "iconTint", "iconTintColor", "iconTintStrength",
                     "transparentMode", "transparentDock", "transparentWidgets", "transparentBar", "transparentSidebar",
-                    "settingsBlur", "settingsOuterEffect"];
+                    "settingsBlurDark", "settingsBlurLight", "settingsOuterEffect"];
         for (var i = 0; i < keys.length; i++) {
             if (o[keys[i]] === undefined) continue;
             try { root[keys[i]] = o[keys[i]]; } catch (err) { }
