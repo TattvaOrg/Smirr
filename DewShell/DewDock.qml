@@ -186,6 +186,9 @@ Scope {
     // default, so the Dock glass was a 15 fps, pause-while-windows-open snapshot unless that was found and switched on.
     property bool glassLive: true
     readonly property bool glassRT: glassLive
+    property real settingsBlur: 0.55       // Settings-only: 0 = total transparent, 1 = full blur
+    property real settingsLiquid: 1.0      // Settings-only: 0 = off, 2 = strong liquid glass
+    property real settingsSolidity: 1.0    // Settings-only: 1 = full solid Light/Dark, 0 = pure glass/blur
     property real glassBlur: 5            // Liquid Glass backdrop blur radius, px (settings slider)
     readonly property real dockBlurBoost: 8    // extra px of blur added on top of glassBlur for the Dock glass only
     property bool transparentMode: false
@@ -786,18 +789,20 @@ Scope {
             property color sidebar: dark ? "#292929" : "#ECECEE"
             Behavior on sidebar { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
             // the pages are opaque (only the sidebar is translucent), so the cards are solid too
-            property color contentSolid: dark ? "#1E1E1E" : "#FFFFFF"
+            property color contentSolid: {
+                var base = dark ? Qt.color("#1E1E1E") : Qt.color("#FFFFFF");
+                return Qt.rgba(base.r, base.g, base.b, root.settingsSolidity);
+            }
             Behavior on contentSolid { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
             readonly property real sidebarBaseAlpha: dark ? 0.55 : 0.60
-            readonly property real sidebarBlurAlpha: root.sidebarZeroBlur
-                ? 0
-                : (root.glassBlur <= 5
-                    ? sidebarBaseAlpha * (0.35 + 0.65 * (root.glassBlur / 5))
-                    : Math.min(0.88, sidebarBaseAlpha + (0.88 - sidebarBaseAlpha) * ((root.glassBlur - 5) / 75)))
+            readonly property real sidebarBlurAlpha: Math.max(0.0, Math.min(0.95, root.settingsBlur * 0.45 + root.settingsSolidity * 0.45))
             property color sidebarGlass: dark ? Qt.rgba(0.17, 0.17, 0.18, sidebarBlurAlpha)
                                               : Qt.rgba(0.94, 0.94, 0.96, sidebarBlurAlpha)
             Behavior on sidebarGlass { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
-            property color card: dark ? "#2B2B2D" : "#F5F5F7"
+            property color card: {
+                var base = dark ? Qt.color("#2B2B2D") : Qt.color("#F5F5F7");
+                return Qt.rgba(base.r, base.g, base.b, 0.18 + 0.82 * root.settingsSolidity);
+            }
             Behavior on card { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
             property color cardBorder: dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.07)
             Behavior on cardBorder { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
@@ -905,6 +910,82 @@ Scope {
                             text: I18n.tr("Close")
                             onClicked: { if (root.bar) root.bar.updateDialogOpen = false; }
                         }
+                    }
+                }
+            }
+
+            // Settings-only Liquid Glass + Blur backdrop behind the whole window (active when solidity < 1.0)
+            Loader {
+                id: settingsBgGlass
+                anchors.fill: parent
+                z: -10
+                active: prefsWindow.visible && root.settingsSolidity < 0.999 && (root.settingsBlur > 0.01 || root.settingsLiquid > 0.01) && root.glassState === "ready" && prefsGlassGeo.ok
+                sourceComponent: Item {
+                    anchors.fill: parent
+                    Item {
+                        id: settingsMask
+                        anchors.fill: parent
+                        visible: false
+                        layer.enabled: true
+                        Rectangle { anchors.fill: parent; radius: frame.radius; color: "black" }
+                    }
+                    layer.enabled: true
+                    layer.effect: MultiEffect {
+                        maskEnabled: true
+                        maskSource: settingsMask
+                        maskThresholdMin: 0.5
+                        maskSpreadAtMin: 1.0
+                    }
+                    Item {
+                        id: sWallWrap
+                        visible: false
+                        width: frame.width; height: frame.height
+                        Rectangle { anchors.fill: parent; color: pal.dark ? "#121216" : "#DCE2EC" }
+                        Image {
+                            x: -prefsGlassGeo.x; y: -prefsGlassGeo.y
+                            width: prefsGlassGeo.mw; height: prefsGlassGeo.mh
+                            source: root.fileUrl(root.wallpaperFor(prefsGlassGeo.mon))
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                        }
+                    }
+                    ShaderEffectSource { id: sWallSrc; sourceItem: sWallWrap; live: false; visible: false }
+                    MultiEffect {
+                        id: sWallBlur
+                        source: sWallSrc
+                        anchors.fill: parent
+                        blurEnabled: root.settingsBlur > 0.01
+                        blurMax: 64
+                        blur: root.settingsBlur
+                        autoPaddingEnabled: false
+                        visible: root.settingsLiquid <= 0.01
+                    }
+                    ShaderEffectSource { id: sWallBlurSrc; sourceItem: sWallBlur; live: true; visible: false }
+                    ShaderEffect {
+                        anchors.fill: parent
+                        visible: root.settingsLiquid > 0.01
+                        fragmentShader: root.glassShaderUrl
+                        property variant src: root.settingsBlur > 0.01 ? sWallBlurSrc : sWallSrc
+                        property vector2d itemSize: Qt.vector2d(width, height)
+                        property vector2d glassSize: Qt.vector2d(width, height)
+                        property vector2d srcSize: Qt.vector2d(width, height)
+                        property vector2d srcOffset: Qt.vector2d(0, 0)
+                        property real pad: 0
+                        property real radius: frame.radius
+                        property real bezel: 28
+                        property real thickness: 28 * root.settingsLiquid
+                        property real dispersion: 0.06 * root.settingsLiquid
+                        property real magnify: 0.06 * root.settingsLiquid
+                        property real rim: 0.35 * root.settingsLiquid
+                        property real grain: 0.02
+                        property real blurPx: 1.5
+                        property real tintMix: 0.0
+                        property real saturation: 1.18
+                        property real dark: pal.dark ? 1 : 0
+                        property real debug: 0
+                        property real shadowAmt: 0
+                        property real rimTint: 0
+                        property real ringW: 0
                     }
                 }
             }
@@ -2452,6 +2533,50 @@ Scope {
                                 resetValue: 0.42
                                 onMoved: v => root.setLook("glassOpacity", Math.round(v * 100) / 100)
                             }
+                        }
+                    }
+                }
+
+                SLabel { t: pal; header: true; text: I18n.tr("Settings Window") }
+                SCard {
+                    t: pal
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Transparency to Blur")
+                        subtitle: I18n.tr("Adjusts Settings background from clear transparent to frosted blur (") + Math.round(root.settingsBlur * 100) + "%)"
+                        SSlider {
+                            t: pal
+                            from: 0.0; to: 1.0; stepSize: 0.02
+                            value: root.settingsBlur
+                            leftLabel: I18n.tr("Transparent"); rightLabel: I18n.tr("Blur")
+                            resetValue: 0.55
+                            onMoved: v => root.settingsBlur = Math.round(v * 100) / 100
+                        }
+                    }
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Liquid Glass effect")
+                        subtitle: I18n.tr("Refraction and edge highlight intensity for the Settings window (") + Math.round(root.settingsLiquid * 100) + "%)"
+                        SSlider {
+                            t: pal
+                            from: 0.0; to: 2.0; stepSize: 0.05
+                            value: root.settingsLiquid
+                            leftLabel: I18n.tr("Off"); rightLabel: I18n.tr("Strong")
+                            resetValue: 1.0
+                            onMoved: v => root.settingsLiquid = Math.round(v * 100) / 100
+                        }
+                    }
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Theme color solidity")
+                        subtitle: I18n.tr("Full = solid Light/Dark; lower values mix the theme shade with Liquid Glass & Blur (") + Math.round(root.settingsSolidity * 100) + "%)"
+                        SSlider {
+                            t: pal
+                            from: 0.0; to: 1.0; stepSize: 0.02
+                            value: root.settingsSolidity
+                            leftLabel: I18n.tr("Glass"); rightLabel: I18n.tr("Solid")
+                            resetValue: 1.0
+                            onMoved: v => root.settingsSolidity = Math.round(v * 100) / 100
                         }
                     }
                 }
@@ -4853,6 +4978,7 @@ Scope {
         iconSize = 52; magnification = 1.7; magnificationEnabled = true;
         spacing = 6; margin = 6; cornerRadius = 18;
         darkMode = true; appearanceMode = "dark"; glassOpacity = 0.42; glassBlur = 5; glassLiquid = 1.0; dockStyle = "blur"; accent = "#0a84ff"; fontFamily = "Open Runde";
+        settingsBlur = 0.55; settingsLiquid = 1.0; settingsSolidity = 1.0;
         transparentMode = false; transparentDock = true; transparentWidgets = true; transparentBar = true; transparentSidebar = true;
         iconTint = false; iconTintColor = "#0a84ff"; iconTintStrength = 1.0;
         hideMode = "smart"; hideDelay = 450; monitor = "";
@@ -4863,7 +4989,7 @@ Scope {
     readonly property string settingsSig: [dockEnabled, settingsEnabled, desktopIcons, desktopIconSize, iconSize, magnification, magnificationEnabled, spacing, margin,
         cornerRadius, darkMode, appearanceMode, glassOpacity, glassBlur, glassLiquid, dockStyle, wallpaperPath, String(accent), fontFamily, hideMode, hideDelay, monitor,
         showTrash, showLabels, showIndicators, bounceOnLaunch, showThumbs, windowCapture, glassLive, iconTint, iconTintColor, iconTintStrength,
-        transparentMode, transparentDock, transparentWidgets, transparentBar, transparentSidebar].join("|")
+        transparentMode, transparentDock, transparentWidgets, transparentBar, transparentSidebar, settingsBlur, settingsLiquid, settingsSolidity].join("|")
     property bool settingsReady: false
     property string lockMediaSlot: ""
     onSettingsSigChanged: if (settingsReady) saveTimer.restart()
@@ -4883,7 +5009,8 @@ Scope {
             bounceOnLaunch: bounceOnLaunch, showThumbs: showThumbs, windowCapture: windowCapture, glassLive: glassLive,
             iconTint: iconTint, iconTintColor: iconTintColor, iconTintStrength: iconTintStrength,
             transparentMode: transparentMode, transparentDock: transparentDock, transparentWidgets: transparentWidgets,
-            transparentBar: transparentBar, transparentSidebar: transparentSidebar
+            transparentBar: transparentBar, transparentSidebar: transparentSidebar,
+            settingsBlur: settingsBlur, settingsLiquid: settingsLiquid, settingsSolidity: settingsSolidity
         };
     }
     function saveSettings() {
@@ -4895,7 +5022,8 @@ Scope {
         var keys = ["dockEnabled", "settingsEnabled", "desktopIcons", "desktopIconSize", "iconSize", "magnification", "magnificationEnabled", "spacing", "margin", "cornerRadius",
                     "darkMode", "appearanceMode", "glassOpacity", "dockStyle", "wallpaperPath", "glassDebug", "glassRim", "glassGrain", "glassLiquid", "glassBlur", "accent", "fontFamily", "hideMode", "hideDelay", "monitor",
                     "showTrash", "showLabels", "showIndicators", "bounceOnLaunch", "showThumbs", "windowCapture", "glassLive", "iconTint", "iconTintColor", "iconTintStrength",
-                    "transparentMode", "transparentDock", "transparentWidgets", "transparentBar", "transparentSidebar"];
+                    "transparentMode", "transparentDock", "transparentWidgets", "transparentBar", "transparentSidebar",
+                    "settingsBlur", "settingsLiquid", "settingsSolidity"];
         for (var i = 0; i < keys.length; i++) {
             if (o[keys[i]] === undefined) continue;
             try { root[keys[i]] = o[keys[i]]; } catch (err) { }
