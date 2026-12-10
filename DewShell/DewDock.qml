@@ -3125,6 +3125,19 @@ Scope {
                             onMoved: v => { if (wgPane.wdg) wgPane.wdg.widgetReflection = Math.round(v * 100) / 100; }
                         }
                     }
+                    SRow {
+                        t: pal
+                        title: I18n.tr("Widget blur")
+                        subtitle: I18n.tr("Backdrop blur intensity for desktop widgets (") + Math.round(wgPane.wdg ? wgPane.wdg.widgetBlur : 16) + " px)"
+                        SSlider {
+                            t: pal
+                            from: 0; to: 48; stepSize: 1
+                            value: wgPane.wdg ? wgPane.wdg.widgetBlur : 16
+                            leftLabel: I18n.tr("Clear"); rightLabel: I18n.tr("Frosted")
+                            resetValue: 16
+                            onMoved: v => { if (wgPane.wdg) wgPane.wdg.widgetBlur = Math.round(v); }
+                        }
+                    }
                 }
 
                 // ── Add ──
