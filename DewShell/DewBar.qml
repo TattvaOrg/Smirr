@@ -122,7 +122,7 @@ Scope {
     // uiScaleAuto: shrink everything automatically on screens smaller than 1920x1080 (logical pixels, i.e. after the compositor's own
     // scaling). uiScaleManual: the user's own multiplier from Settings, applied on top. barH is the bar's real height in px.
     property bool uiScaleAuto: true
-    property real uiScaleManual: 1.0
+    property real uiScaleManual: 0.90
     readonly property real autoUiScale: {
         var sc = Quickshell.screens;
         if (!sc || sc.length === 0) return 1;
@@ -130,8 +130,9 @@ Scope {
         for (var i = 0; i < sc.length; i++) if (sc[i].width * sc[i].height < s.width * s.height) s = sc[i];   // the smallest screen decides
         return Math.max(0.7, Math.min(1, Math.min(s.width / 1920, s.height / 1080)));
     }
-    readonly property real uiScale: Math.max(0.5, Math.min(1.25, (uiScaleAuto ? autoUiScale : 1) * uiScaleManual))
-    readonly property int barH: Math.max(14, Math.round(barHeight * uiScale))
+    readonly property real autoScaleFactor: uiScaleAuto ? autoUiScale : 1
+    readonly property real uiScale: Math.max(0.5, Math.min(1.25, autoScaleFactor * uiScaleManual))
+    readonly property int barH: Math.max(14, Math.round(barHeight * autoScaleFactor))
     // The bar changed size: tiled windows move, so everything that captures the wallpaper / apps behind the bar and its popovers
     // (window geometry, the live backdrop, the screen snapshot, the measured tone behind panels) is refreshed once Hyprland has settled.
     signal barRelayout()
@@ -149,9 +150,9 @@ Scope {
     property string barLogoMode: "arch"       // "arch", "apple", or "custom"
     property string barCustomLogoPath: ""     // absolute path, ~/path, or file URL for the custom menu-bar logo
     // The bar-size slider scales its widget groups while the left/right groups stay pinned to their corners.
-    readonly property real barWidgetScale: Math.max(0.45, Math.min(1.55, barHeight / 28 * uiScale))
+    readonly property real barWidgetScale: Math.max(0.45, Math.min(1.55, barHeight / 28 * autoScaleFactor))
     // popovers and the Control Center scale with the same slider (smaller bar -> smaller panels, down to 70 %)
-    readonly property real barPopupScale: Math.max(0.5, Math.min(1.25, (1 + (barHeight - 28) / 60) * uiScale))
+    readonly property real barPopupScale: Math.max(0.5, Math.min(1.25, (1 + (barHeight - 28) / 60) * autoScaleFactor))
     property real glassOpacity: 0.42
     property string barStyle: "liquid"        // "liquid" = Liquid Glass popovers, "blur" = flat translucent
     property real glassRim: 0.45
@@ -4217,7 +4218,7 @@ Scope {
         barLogoMode = "arch"; barCustomLogoPath = "";
         barWidgets = ["appleMenu", "appMenus", "workspaces", "volume", "keyboard", "notifications", "wifi", "bluetooth", "privacy", "controlCenter", "clock"];
         ccControls = ccDefault.slice(); ccPos = []; ccSizes = [];
-        uiScaleAuto = true; uiScaleManual = 1.0;
+        uiScaleAuto = true; uiScaleManual = 0.90;
     }
 
     // inherit look from dewdock first, then dewbar's own file wins
